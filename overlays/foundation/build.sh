@@ -9,6 +9,9 @@
 # (FoundationEssentials, FoundationInternationalization, _FoundationICU, FoundationNetworking, FoundationXML)
 # are built from unchanged sources and stay the image's copies. The overlay is a drop-in only if the exported
 # symbols and SONAME of both kept libraries equal the image's.
+# KEEP_FOUNDATION_ESSENTIALS=1 (the manifest sets SWIFT_FOUNDATION_REF, i.e. <deps-dir>/swift-foundation is a patched fork,
+# SC-0057) additionally keeps libFoundationEssentials.so / libFoundationEssentials.a, built from that swift-foundation
+# tree, under the same checks (symbols, SONAME, NEEDED equal to the image's). Unset: behaviour is unchanged.
 set -euo pipefail
 SRC="$1"; DEPS="$2"; OUT="$3"
 export DEBIAN_FRONTEND=noninteractive
@@ -24,14 +27,26 @@ common=(-G Ninja -DCMAKE_BUILD_TYPE=Release
 # $ORIGIN install RPATH keeps the stock RUNPATH so the replacement resolves its siblings like the image's copy.
 cmake -S "$SRC" -B /tmp/b-shared "${common[@]}" -DBUILD_SHARED_LIBS=YES \
       -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN' >/dev/null
-cmake --build /tmp/b-shared --target Foundation --parallel "$(nproc)"
+# FoundationEssentials is a dependency of Foundation, but is named so the libraries to keep are built explicitly.
+targets=(Foundation); [ "${KEEP_FOUNDATION_ESSENTIALS:-}" != 1 ] || targets+=(FoundationEssentials)
+cmake --build /tmp/b-shared --target "${targets[@]}" --parallel "$(nproc)"
 cmake -S "$SRC" -B /tmp/b-static "${common[@]}" -DBUILD_SHARED_LIBS=NO >/dev/null
-cmake --build /tmp/b-static --target Foundation --parallel "$(nproc)"
+cmake --build /tmp/b-static --target "${targets[@]}" --parallel "$(nproc)"
 
 so=$(find /tmp/b-shared -name libFoundation.so -type f | head -1)
 a=$(find /tmp/b-static -name libFoundation.a -type f | head -1)
 stock_so=/usr/lib/swift/linux/libFoundation.so
 stock_a=/usr/lib/swift_static/linux/libFoundation.a
+
+keep_fe=0
+if [ "${KEEP_FOUNDATION_ESSENTIALS:-}" = 1 ]; then
+  keep_fe=1
+  fe_so=$(find /tmp/b-shared -name libFoundationEssentials.so -type f | head -1)
+  fe_a=$(find /tmp/b-static -name libFoundationEssentials.a -type f | head -1)
+  [ -n "$fe_so" ] && [ -n "$fe_a" ] || { echo "::error::build produced no libFoundationEssentials (so='$fe_so' a='$fe_a')"; exit 1; }
+  fe_stock_so=/usr/lib/swift/linux/libFoundationEssentials.so
+  fe_stock_a=/usr/lib/swift_static/linux/libFoundationEssentials.a
+fi
 
 mkdir -p "$OUT/usr/lib/swift/linux" "$OUT/usr/lib/swift_static/linux" "$OUT/checks"
 syms() { nm "$@" 2>/dev/null | awk 'NF>=3 && $2 ~ /^[TDBRWV]$/ {print $3}' | sort -u; }
@@ -39,6 +54,12 @@ syms -D --defined-only "$stock_so" > "$OUT/checks/foundation-shared-stock.txt"
 syms -D --defined-only "$so"       > "$OUT/checks/foundation-shared-built.txt"
 syms -g --defined-only "$stock_a"  > "$OUT/checks/foundation-static-stock.txt"
 syms -g --defined-only "$a"        > "$OUT/checks/foundation-static-built.txt"
+if [ "$keep_fe" = 1 ]; then
+  syms -D --defined-only "$fe_stock_so" > "$OUT/checks/foundationessentials-shared-stock.txt"
+  syms -D --defined-only "$fe_so"       > "$OUT/checks/foundationessentials-shared-built.txt"
+  syms -g --defined-only "$fe_stock_a"  > "$OUT/checks/foundationessentials-static-stock.txt"
+  syms -g --defined-only "$fe_a"        > "$OUT/checks/foundationessentials-static-built.txt"
+fi
 soname() { readelf -d "$1" | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p'; }
 needed() { readelf -d "$1" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort; }
 
@@ -47,18 +68,37 @@ if ! diff -u "$OUT/checks/foundation-shared-stock.txt" "$OUT/checks/foundation-s
 if ! diff -u "$OUT/checks/foundation-static-stock.txt" "$OUT/checks/foundation-static-built.txt"; then echo "::error::libFoundation.a symbol set differs"; fail=1; fi
 if [ "$(soname "$stock_so")" != "$(soname "$so")" ]; then echo "::error::SONAME differs"; fail=1; fi
 if ! diff <(needed "$stock_so") <(needed "$so"); then echo "::error::NEEDED set differs"; fail=1; fi
+if [ "$keep_fe" = 1 ]; then
+  if ! diff -u "$OUT/checks/foundationessentials-shared-stock.txt" "$OUT/checks/foundationessentials-shared-built.txt"; then echo "::error::libFoundationEssentials.so symbol set differs"; fail=1; fi
+  if ! diff -u "$OUT/checks/foundationessentials-static-stock.txt" "$OUT/checks/foundationessentials-static-built.txt"; then echo "::error::libFoundationEssentials.a symbol set differs"; fail=1; fi
+  if [ "$(soname "$fe_stock_so")" != "$(soname "$fe_so")" ]; then echo "::error::libFoundationEssentials SONAME differs"; fail=1; fi
+  if ! diff <(needed "$fe_stock_so") <(needed "$fe_so"); then echo "::error::libFoundationEssentials NEEDED set differs"; fail=1; fi
+fi
 [ "$fail" = 0 ] || exit 1
 
 install -m 0755 "$so" "$OUT/usr/lib/swift/linux/libFoundation.so"
 install -m 0644 "$a"  "$OUT/usr/lib/swift_static/linux/libFoundation.a"
+if [ "$keep_fe" = 1 ]; then
+  install -m 0755 "$fe_so" "$OUT/usr/lib/swift/linux/libFoundationEssentials.so"
+  install -m 0644 "$fe_a"  "$OUT/usr/lib/swift_static/linux/libFoundationEssentials.a"
+fi
 {
-  echo "component: foundation (swift-corelibs-foundation: libFoundation.so, libFoundation.a)"
+  if [ "$keep_fe" = 1 ]; then
+    echo "component: foundation (swift-corelibs-foundation: libFoundation.so, libFoundation.a; swift-foundation: libFoundationEssentials.so, libFoundationEssentials.a)"
+  else
+    echo "component: foundation (swift-corelibs-foundation: libFoundation.so, libFoundation.a)"
+  fi
   echo "source: $(git -c safe.directory="*" -C "$SRC" rev-parse HEAD 2>/dev/null || echo unknown)"
   for d in swift-foundation swift-foundation-icu swift-collections; do echo "dep $d: $(git -c safe.directory="*" -C "$DEPS/$d" rev-parse HEAD 2>/dev/null || echo unknown)"; done
   echo "arch: $(uname -m)"
   echo "compiler: $(clang --version | head -1); $(swiftc --version 2>&1 | head -1)"
   echo "shared symbols: $(wc -l < "$OUT/checks/foundation-shared-built.txt") (identical to stock)"
   echo "static symbols: $(wc -l < "$OUT/checks/foundation-static-built.txt") (identical to stock)"
+  if [ "$keep_fe" = 1 ]; then
+    echo "essentials shared symbols: $(wc -l < "$OUT/checks/foundationessentials-shared-built.txt") (identical to stock)"
+    echo "essentials static symbols: $(wc -l < "$OUT/checks/foundationessentials-static-built.txt") (identical to stock)"
+  fi
   (cd "$OUT" && sha256sum usr/lib/swift/linux/libFoundation.so usr/lib/swift_static/linux/libFoundation.a)
+  [ "$keep_fe" != 1 ] || (cd "$OUT" && sha256sum usr/lib/swift/linux/libFoundationEssentials.so usr/lib/swift_static/linux/libFoundationEssentials.a)
 } > "$OUT/MANIFEST-foundation.txt"
 cat "$OUT/MANIFEST-foundation.txt"

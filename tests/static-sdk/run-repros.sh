@@ -21,5 +21,16 @@ for i in 1 2 3; do
   timeout 120 "$D/sc0002-patched" 4000 3000 8 50 > /tmp/out.txt 2>&1; rc=$?
   echo "sc0002 patched run $i: exit $rc $(tail -1 /tmp/out.txt)"; [ "$rc" = 0 ] || pat2=$((pat2+1))
 done
-echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3"
-[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ]
+# SC-0057 binaries exist only for releases that rebuild libFoundationEssentials.a. The official one is informational
+# (should print WRONG LENGTH), the patched one must print OK.
+pat57="n/a"
+if [ -x "$D/sc0057-patched" ]; then
+  A57="$(head -c 6000 /dev/zero | tr '\0' x)"
+  "$D/sc0057-official" "$A57" > /tmp/out.txt 2>&1; echo "sc0057 official: exit $? $(tail -1 /tmp/out.txt)"
+  "$D/sc0057-patched" "$A57" > /tmp/out.txt 2>&1; rc=$?
+  echo "sc0057 patched: exit $rc $(tail -1 /tmp/out.txt)"
+  grep '^maps' /tmp/out.txt | sed 's/^/sc0057 patched /'
+  if [ "$rc" = 0 ] && [ "$(tail -1 /tmp/out.txt)" = OK ]; then pat57=0; else pat57=1; fi
+fi
+echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3 sc0057_patched_failures=$pat57"
+[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ] && [ "$pat57" != 1 ]

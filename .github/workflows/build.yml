@@ -129,15 +129,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p src/deps
-          git clone -q --depth 1 -b "$SWIFT_FOUNDATION_TAG"     https://github.com/swiftlang/swift-foundation.git     src/deps/swift-foundation
+          if [ -n "${SWIFT_FOUNDATION_REF:-}" ]; then
+            # Patched swift-foundation fork (SC-0057): exactly the pinned commit.
+            git init -q src/deps/swift-foundation
+            git -C src/deps/swift-foundation fetch -q --depth 1 "https://github.com/$SWIFT_FOUNDATION_REPO.git" "$SWIFT_FOUNDATION_REF"
+            git -C src/deps/swift-foundation checkout -q FETCH_HEAD
+            [ "$(git -C src/deps/swift-foundation rev-parse HEAD)" = "$SWIFT_FOUNDATION_REF" ] || { echo "::error::swift-foundation is not at $SWIFT_FOUNDATION_REF"; exit 1; }
+          else
+            git clone -q --depth 1 -b "$SWIFT_FOUNDATION_TAG"     https://github.com/swiftlang/swift-foundation.git     src/deps/swift-foundation
+          fi
           git clone -q --depth 1 -b "$SWIFT_FOUNDATION_ICU_TAG" https://github.com/swiftlang/swift-foundation-icu.git src/deps/swift-foundation-icu
           git clone -q --depth 1 -b "$SWIFT_COLLECTIONS_TAG"    https://github.com/apple/swift-collections.git        src/deps/swift-collections
       - name: Build Foundation overlay
         if: env.FOUNDATION_REF != ''
-        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/foundation/build.sh /w/src/foundation /w/src/deps /w/out 2>&1 | tee build-foundation.log | grep -vE 'warning|^ *[0-9]+ \||^ *[|`]|^$' | tail -60
+        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/foundation/build.sh /w/src/foundation /w/src/deps /w/out 2>&1 | tee build-foundation.log | grep -vE 'warning|^ *[0-9]+ \||^ *[|`]|^$' | tail -60
       - name: Test Foundation (Process under many open descriptors, stock vs patched, valgrind)
         if: env.FOUNDATION_REF != ''
         run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0002-foundation-process/run.sh /w/out | tee test-foundation.log
+      - name: Test Foundation (SC-0057 zero-size /proc reads, stock vs patched, shared and static)
+        if: env.FOUNDATION_REF != '' && env.SWIFT_FOUNDATION_REF != ''
+        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0057-foundation-zero-size-read/run.sh /w/out | tee test-foundation-sc0057.log
       - name: Summary
         if: always()
         run: |
@@ -148,7 +159,7 @@ jobs:
           path: out/
           retention-days: 3
 
-  # Patched Static Linux SDK (musl): libdispatch.a and libFoundation.a rebuilt against the official bundle's sysroot.
+  # Patched Static Linux SDK (musl): libdispatch.a, libFoundation.a (and libFoundationEssentials.a when SWIFT_FOUNDATION_REF is set) rebuilt against the official bundle's sysroot.
   # static-sdk builds natively per arch, static-sdk-bundle assembles one bundle with both arches, static-sdk-test
   # installs official + patched bundle side by side and runs the SC-0001/SC-0002 reproducers statically linked.
   static-sdk:
@@ -183,7 +194,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p src/deps
-          git clone -q --depth 1 -b "$SWIFT_FOUNDATION_TAG"     https://github.com/swiftlang/swift-foundation.git     src/deps/swift-foundation
+          if [ -n "${SWIFT_FOUNDATION_REF:-}" ]; then
+            # Patched swift-foundation fork (SC-0057): exactly the pinned commit.
+            git init -q src/deps/swift-foundation
+            git -C src/deps/swift-foundation fetch -q --depth 1 "https://github.com/$SWIFT_FOUNDATION_REPO.git" "$SWIFT_FOUNDATION_REF"
+            git -C src/deps/swift-foundation checkout -q FETCH_HEAD
+            [ "$(git -C src/deps/swift-foundation rev-parse HEAD)" = "$SWIFT_FOUNDATION_REF" ] || { echo "::error::swift-foundation is not at $SWIFT_FOUNDATION_REF"; exit 1; }
+          else
+            git clone -q --depth 1 -b "$SWIFT_FOUNDATION_TAG"     https://github.com/swiftlang/swift-foundation.git     src/deps/swift-foundation
+          fi
           git clone -q --depth 1 -b "$SWIFT_FOUNDATION_ICU_TAG" https://github.com/swiftlang/swift-foundation-icu.git src/deps/swift-foundation-icu
           git clone -q --depth 1 -b "$SWIFT_COLLECTIONS_TAG"    https://github.com/apple/swift-collections.git        src/deps/swift-collections
       - name: Official Static Linux SDK (checksum + signature verified)
@@ -198,11 +217,11 @@ jobs:
           tar xzf dl/official.tar.gz -C sdk
           rm -rf dl
           ls sdk
-      - name: Build libdispatch.a and libFoundation.a (symbols must equal the official bundle's)
+      - name: Build libdispatch.a, libFoundation.a and, with SWIFT_FOUNDATION_REF, libFoundationEssentials.a (symbols must equal the official bundle's)
         run: |
           set -euo pipefail
           sdkdir=$(echo sdk/*.artifactbundle/*/swift-linux-musl)
-          docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/build.sh ${{ matrix.arch }} "/w/$sdkdir" /w/src/libdispatch /w/src/foundation /w/src/deps /w/out 2>&1 | tee build-static-sdk.log | grep -vE 'warning|^ *[0-9]+ \||^ *[|`]|^$|^\[[0-9]+/[0-9]+\]' | tail -60
+          docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/build.sh ${{ matrix.arch }} "/w/$sdkdir" /w/src/libdispatch /w/src/foundation /w/src/deps /w/out 2>&1 | tee build-static-sdk.log | grep -vE 'warning|^ *[0-9]+ \||^ *[|`]|^$|^\[[0-9]+/[0-9]+\]' | tail -60
       - name: Summary
         if: always()
         run: |
@@ -280,13 +299,13 @@ jobs:
           name: static-sdk-official
           path: official
       - name: Build the reproducers statically against the official and the patched SDK
-        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/static-sdk/build-repros.sh /w/official/official.tar.gz /w/dist/swift-${RELEASE_ID}_static-linux-${STATIC_SDK_VERSION}.artifactbundle.tar.gz ${{ matrix.arch }} /w/repro-bin
+        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/static-sdk/build-repros.sh /w/official/official.tar.gz /w/dist/swift-${RELEASE_ID}_static-linux-${STATIC_SDK_VERSION}.artifactbundle.tar.gz ${{ matrix.arch }} /w/repro-bin
       - name: Run them in a plain container (no Swift installed)
         run: docker run --rm -v "$PWD/repro-bin:/b:ro" -v "$PWD/tests/static-sdk:/t:ro" ubuntu:24.04 bash /t/run-repros.sh /b 8 | tee test-static-sdk.log
       - name: Summary
         if: always()
         run: |
-          { echo "### static SDK reproducers ${{ matrix.arch }}"; echo '```'; grep -hE '^(sc000|SUMMARY)' test-static-sdk.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### static SDK reproducers ${{ matrix.arch }}"; echo '```'; grep -hE '^(sc00|SUMMARY)' test-static-sdk.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   # Compiler overlay (SC-0004): swift-frontend rebuilt from the patched swift tree and the swift-6.4.0-RELEASE
   # LLVM/Clang trees inside the official image, then swapped into the official toolchain. Two chained jobs per arch
@@ -782,7 +801,7 @@ jobs:
             (cd dist-sdk && sha256sum *.artifactbundle.tar.gz MANIFEST-static-sdk.txt) >> dist/SHA256SUMS
             sdk_name=$(basename dist-sdk/*.artifactbundle.tar.gz)
             sdk_note="
-          **Static Linux SDK (musl)**: \`${sdk_name}\`, the official ${SWIFT_VERSION} SDK with libdispatch.a and libFoundation.a rebuilt from the fixes (for \`--swift-sdk\` builds). Checksum: \`$(cat dist-sdk/*.checksum)\`.
+          **Static Linux SDK (musl)**: \`${sdk_name}\`, the official ${SWIFT_VERSION} SDK with libdispatch.a and libFoundation.a${SWIFT_FOUNDATION_REF:+ and libFoundationEssentials.a} rebuilt from the fixes (for \`--swift-sdk\` builds). Checksum: \`$(cat dist-sdk/*.checksum)\`.
           \`swift sdk install https://github.com/${{ github.repository }}/releases/download/swift-${RELEASE_ID}/${sdk_name} --checksum $(cat dist-sdk/*.checksum)\`
           "
           fi
@@ -816,7 +835,7 @@ jobs:
 
           Statically linked binaries (\`--static-swift-stdlib\`) must be rebuilt to pick up fixes in static libraries.
           ${sdk_note:-}
-          Source: ${LIBDISPATCH_REPO:+libdispatch ${LIBDISPATCH_REPO}@${LIBDISPATCH_REF}} ${FOUNDATION_REPO:+foundation ${FOUNDATION_REPO}@${FOUNDATION_REF}} ${SWIFTPM_REPO:+swiftpm ${SWIFTPM_REPO}@${SWIFTPM_REF}}
+          Source: ${LIBDISPATCH_REPO:+libdispatch ${LIBDISPATCH_REPO}@${LIBDISPATCH_REF}} ${FOUNDATION_REPO:+foundation ${FOUNDATION_REPO}@${FOUNDATION_REF}} ${SWIFT_FOUNDATION_REF:+swift-foundation (libFoundationEssentials) ${SWIFT_FOUNDATION_REPO}@${SWIFT_FOUNDATION_REF}} ${SWIFTPM_REPO:+swiftpm ${SWIFTPM_REPO}@${SWIFTPM_REF}}
           EOF
           gh release create "swift-${RELEASE_ID}" dist/*.tar.gz dist/SHA256SUMS "${sdk_files[@]}" \
             -R "${{ github.repository }}" --target "${{ github.sha }}" \

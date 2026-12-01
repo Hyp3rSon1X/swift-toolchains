@@ -10,6 +10,8 @@
 # SDK's own sysroot, Swift modules and clang headers, and requires the global defined symbols of both
 # archives to equal the official bundle's. Only these two archives are produced; libswiftDispatch.a and the
 # sibling Foundation archives are unchanged by the fixes and stay the official ones.
+# KEEP_FOUNDATION_ESSENTIALS=1 (the manifest sets SWIFT_FOUNDATION_REF: <deps-dir>/swift-foundation is a patched fork,
+# SC-0057) also produces libFoundationEssentials.a under the same symbol check. Unset: behaviour is unchanged.
 set -euo pipefail
 ARCH="$1"; SDKDIR="$(cd "$2" && pwd)"; DSRC="$3"; FSRC="$4"; DEPS="$5"; OUT="$6"
 export DEBIAN_FRONTEND=noninteractive
@@ -27,6 +29,12 @@ ROOT="$SDK/root"; STATIC="$ROOT/usr/lib/swift_static"; RES="$ROOT/usr/lib/swift/
 for t in "$STATIC/linux-static/libdispatch.a" "$STATIC/linux-static/libFoundation.a"; do [ -f "$t" ] || { echo "::error::missing $t"; exit 1; }; done
 cp -a "$STATIC/linux-static/libdispatch.a" "$SDK/official-libdispatch.a"
 cp -a "$STATIC/linux-static/libFoundation.a" "$SDK/official-libFoundation.a"
+keep_fe=0
+if [ "${KEEP_FOUNDATION_ESSENTIALS:-}" = 1 ]; then
+  keep_fe=1
+  [ -f "$STATIC/linux-static/libFoundationEssentials.a" ] || { echo "::error::missing $STATIC/linux-static/libFoundationEssentials.a"; exit 1; }
+  cp -a "$STATIC/linux-static/libFoundationEssentials.a" "$SDK/official-libFoundationEssentials.a"
+fi
 
 # The shipped SDK already contains what libdispatch and Foundation install (headers, module maps, modules,
 # archives). The official build compiled them before installing, so a second CDispatch/CoreFoundation module
@@ -77,16 +85,24 @@ cmake -G Ninja -S "$FSRC" -B "$B/foundation" -DCMAKE_TOOLCHAIN_FILE=/tmp/toolcha
       -D_SwiftCollections_SourceDIR="$DEPS/swift-collections" \
       -DSwiftFoundation_MACRO=/usr/lib/swift/host/plugins/libFoundationMacros.so \
       -DCMAKE_Swift_COMPILER_WORKS=YES -Ddispatch_DIR="$B/dispatch/cmake/modules" >/dev/null
-cmake --build "$B/foundation" --target Foundation --parallel "$(nproc)"
+targets=(Foundation); [ "$keep_fe" != 1 ] || targets+=(FoundationEssentials)
+cmake --build "$B/foundation" --target "${targets[@]}" --parallel "$(nproc)"
 
 da=$(find "$B/dispatch" -name libdispatch.a -type f | head -1)
 fa=$(find "$B/foundation" -name libFoundation.a -type f | head -1)
 [ -n "$da" ] && [ -n "$fa" ] || { echo "::error::build produced no archive"; exit 1; }
 
+pairs=("libdispatch.a:$SDK/official-libdispatch.a:$da" "libFoundation.a:$SDK/official-libFoundation.a:$fa")
+if [ "$keep_fe" = 1 ]; then
+  fea=$(find "$B/foundation" -name libFoundationEssentials.a -type f | head -1)
+  [ -n "$fea" ] || { echo "::error::build produced no libFoundationEssentials.a"; exit 1; }
+  pairs+=("libFoundationEssentials.a:$SDK/official-libFoundationEssentials.a:$fea")
+fi
+
 mkdir -p "$OUT/$ARCH" "$OUT/checks"
 syms() { nm -g --defined-only "$@" 2>/dev/null | awk 'NF>=3 && $2 ~ /^[TDBRWVuvi]$/ {print $2, $3}' | sort -u; }
 fail=0
-for pair in "libdispatch.a:$SDK/official-libdispatch.a:$da" "libFoundation.a:$SDK/official-libFoundation.a:$fa"; do
+for pair in "${pairs[@]}"; do
   IFS=: read -r name off new <<<"$pair"
   syms "$off" > "$OUT/checks/$ARCH-$name-official.txt"
   syms "$new" > "$OUT/checks/$ARCH-$name-built.txt"
@@ -104,6 +120,7 @@ done
   echo "host: $(uname -m); $(clang --version | head -1); $(swiftc --version 2>&1 | head -1)"
   echo "libdispatch.a symbols: $(wc -l < "$OUT/checks/$ARCH-libdispatch.a-built.txt") (identical to official)"
   echo "libFoundation.a symbols: $(wc -l < "$OUT/checks/$ARCH-libFoundation.a-built.txt") (identical to official)"
-  (cd "$OUT/$ARCH" && sha256sum libdispatch.a libFoundation.a)
+  [ "$keep_fe" != 1 ] || echo "libFoundationEssentials.a symbols: $(wc -l < "$OUT/checks/$ARCH-libFoundationEssentials.a-built.txt") (identical to official)"
+  (cd "$OUT/$ARCH" && sha256sum libdispatch.a libFoundation.a $([ "$keep_fe" != 1 ] || echo libFoundationEssentials.a))
 } > "$OUT/MANIFEST-static-sdk-$ARCH.txt"
 cat "$OUT/MANIFEST-static-sdk-$ARCH.txt"

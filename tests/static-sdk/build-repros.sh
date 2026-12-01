@@ -35,5 +35,7 @@ for tag in official patched; do
   id=$off_id; [ $tag = patched ] && id=$pat_id
   build "$tag" "$id" SC-0001-libdispatch-epollhup sc0001
   build "$tag" "$id" SC-0002-foundation-process sc0002
+  # SC-0057 (libFoundationEssentials.a) only when the release rebuilds it (KEEP_FOUNDATION_ESSENTIALS=1).
+  [ "${KEEP_FOUNDATION_ESSENTIALS:-}" != 1 ] || build "$tag" "$id" SC-0057-foundation-zero-size-read sc0057
 done
 ls -la "$OUT"

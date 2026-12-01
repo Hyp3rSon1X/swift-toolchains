@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: assemble.sh <official-bundle.tar.gz> <built-dir> <out-dir> <release-id> <sdk-version> [source notes...]
-#   <built-dir> holds x86_64/{libdispatch.a,libFoundation.a} and aarch64/{...} from build.sh (any subset of arches
+#   <built-dir> holds x86_64/{libdispatch.a,libFoundation.a[,libFoundationEssentials.a]} and aarch64/{...} from build.sh (any subset of arches
 #   that is present is swapped; the bundle must still be complete, so CI passes both).
 # Produces <out-dir>/swift-<release-id>_static-linux-<sdk-version>.artifactbundle.tar.gz (+ .checksum): the official
 # Static Linux SDK with the rebuilt archives swapped in under a distinct artifact id, so it installs next to the
@@ -33,7 +33,8 @@ M="$B/MANIFEST.txt"
 for arch in x86_64 aarch64; do
   [ -d "$BUILT/$arch" ] || { echo "::error::no rebuilt archives for $arch"; exit 1; }
   dest="${sysroots[0]}/$arch/usr/lib/swift_static/linux-static"
-  for a in libdispatch.a libFoundation.a; do
+  # libFoundationEssentials.a is present only for releases that set SWIFT_FOUNDATION_REF (SC-0057).
+  for a in libdispatch.a libFoundation.a $([ ! -f "$BUILT/$arch/libFoundationEssentials.a" ] || echo libFoundationEssentials.a); do
     before=$(sha256sum "$dest/$a" | cut -d' ' -f1)
     install -m 0644 "$BUILT/$arch/$a" "$dest/$a"
     echo "  $arch/$a: $before (official) -> $(sha256sum "$dest/$a" | cut -d' ' -f1)" >> "$M"
