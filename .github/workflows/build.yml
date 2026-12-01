@@ -64,6 +64,10 @@ jobs:
           echo "compiler=$(sed -n 's/^SWIFT_REF=//p' "releases/$id.env")" >> "$GITHUB_OUTPUT"
           # Non-empty when the release ships a rebuilt usr/bin/swift-package (jobs swiftpm, swiftpm-test).
           echo "swiftpm=$(sed -n 's/^SWIFTPM_REF=//p' "releases/$id.env")" >> "$GITHUB_OUTPUT"
+          # A patched swift-foundation only makes sense with the corelibs-foundation overlay that is built against it.
+          if [ -n "$(sed -n 's/^SWIFT_FOUNDATION_REF=//p' "releases/$id.env")" ] && [ -z "$(sed -n 's/^FOUNDATION_REF=//p' "releases/$id.env")" ]; then
+            echo "::error::SWIFT_FOUNDATION_REF is set but FOUNDATION_REF is empty"; exit 1
+          fi
           cat "releases/$id.env"
       - uses: docker/setup-buildx-action@v4
       - id: base
@@ -256,9 +260,10 @@ jobs:
       - name: Assemble the patched bundle
         run: |
           set -euo pipefail
+          sf_src="${SWIFT_FOUNDATION_TAG}"; [ -z "${SWIFT_FOUNDATION_REF:-}" ] || sf_src="${SWIFT_FOUNDATION_REPO}@${SWIFT_FOUNDATION_REF}"
           docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/assemble.sh /w/official.tar.gz /w/built /w/dist "$RELEASE_ID" "$STATIC_SDK_VERSION" \
             "libdispatch ${LIBDISPATCH_REPO}@${LIBDISPATCH_REF}" "foundation ${FOUNDATION_REPO}@${FOUNDATION_REF}" \
-            "swift-foundation ${SWIFT_FOUNDATION_TAG}, swift-foundation-icu ${SWIFT_FOUNDATION_ICU_TAG}, swift-collections ${SWIFT_COLLECTIONS_TAG}"
+            "swift-foundation ${sf_src}, swift-foundation-icu ${SWIFT_FOUNDATION_ICU_TAG}, swift-collections ${SWIFT_COLLECTIONS_TAG}"
           { echo "### static SDK bundle"; echo '```'; cat dist/MANIFEST-static-sdk.txt; echo "checksum: $(cat dist/*.checksum)"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
@@ -301,7 +306,7 @@ jobs:
       - name: Build the reproducers statically against the official and the patched SDK
         run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/static-sdk/build-repros.sh /w/official/official.tar.gz /w/dist/swift-${RELEASE_ID}_static-linux-${STATIC_SDK_VERSION}.artifactbundle.tar.gz ${{ matrix.arch }} /w/repro-bin
       - name: Run them in a plain container (no Swift installed)
-        run: docker run --rm -v "$PWD/repro-bin:/b:ro" -v "$PWD/tests/static-sdk:/t:ro" ubuntu:24.04 bash /t/run-repros.sh /b 8 | tee test-static-sdk.log
+        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -v "$PWD/repro-bin:/b:ro" -v "$PWD/tests/static-sdk:/t:ro" ubuntu:24.04 bash /t/run-repros.sh /b 8 | tee test-static-sdk.log
       - name: Summary
         if: always()
         run: |

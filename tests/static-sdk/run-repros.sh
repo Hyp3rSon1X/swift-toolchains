@@ -24,7 +24,10 @@ done
 # SC-0057 binaries exist only for releases that rebuild libFoundationEssentials.a. The official one is informational
 # (should print WRONG LENGTH), the patched one must print OK.
 pat57="n/a"
-if [ -x "$D/sc0057-patched" ]; then
+# KEEP_FOUNDATION_ESSENTIALS=1 (passed in by the workflow) means the release must have them.
+if [ "${KEEP_FOUNDATION_ESSENTIALS:-}" = 1 ] && { [ ! -x "$D/sc0057-patched" ] || [ ! -x "$D/sc0057-official" ]; }; then
+  echo "sc0057 binaries missing although libFoundationEssentials.a is rebuilt"; pat57=1
+elif [ -x "$D/sc0057-patched" ]; then
   A57="$(head -c 6000 /dev/zero | tr '\0' x)"
   "$D/sc0057-official" "$A57" > /tmp/out.txt 2>&1; echo "sc0057 official: exit $? $(tail -1 /tmp/out.txt)"
   "$D/sc0057-patched" "$A57" > /tmp/out.txt 2>&1; rc=$?

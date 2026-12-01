@@ -113,7 +113,7 @@ for pair in "${pairs[@]}"; do
 done
 [ "$fail" = 0 ] || exit 1
 {
-  echo "component: static-sdk $TRIPLE (libdispatch.a, libFoundation.a)"
+  echo "component: static-sdk $TRIPLE (libdispatch.a, libFoundation.a$([ "$keep_fe" != 1 ] || echo ", libFoundationEssentials.a"))"
   echo "libdispatch source: $(git -c safe.directory="*" -C "$DSRC" rev-parse HEAD 2>/dev/null || echo unknown)"
   echo "foundation source: $(git -c safe.directory="*" -C "$FSRC" rev-parse HEAD 2>/dev/null || echo unknown)"
   for d in swift-foundation swift-foundation-icu swift-collections; do echo "dep $d: $(git -c safe.directory="*" -C "$DEPS/$d" rev-parse HEAD 2>/dev/null || echo unknown)"; done

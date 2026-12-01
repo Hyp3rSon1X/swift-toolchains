@@ -49,7 +49,7 @@ if [ "${KEEP_FOUNDATION_ESSENTIALS:-}" = 1 ]; then
 fi
 
 mkdir -p "$OUT/usr/lib/swift/linux" "$OUT/usr/lib/swift_static/linux" "$OUT/checks"
-syms() { nm "$@" 2>/dev/null | awk 'NF>=3 && $2 ~ /^[TDBRWV]$/ {print $3}' | sort -u; }
+syms() { nm "$@" 2>/dev/null | awk 'NF>=3 && $2 ~ /^[TDBRWV]$/ {print $3}' | LC_ALL=C sort -u; }
 syms -D --defined-only "$stock_so" > "$OUT/checks/foundation-shared-stock.txt"
 syms -D --defined-only "$so"       > "$OUT/checks/foundation-shared-built.txt"
 syms -g --defined-only "$stock_a"  > "$OUT/checks/foundation-static-stock.txt"
@@ -86,7 +86,14 @@ if [ "$keep_fe" = 1 ]; then
     # Proof that nothing else in the image references them: no undefined reference in any other Swift library, nor in
     # the rebuilt libFoundation.a/.so (the stock libFoundationEssentials and libFoundation are replaced, so skipped).
     if [ -s "$OUT/checks/essentials-static-missing.txt" ]; then
-      refs=$( { for f in /usr/lib/swift_static/linux/*.a /usr/lib/swift/linux/*.so; do case "$f" in */libFoundationEssentials.*|*/libFoundation.a|*/libFoundation.so) ;; *) nm -u "$f" ;; esac; done; nm -u "$a" "$so"; } 2>/dev/null | grep -F -f "$OUT/checks/essentials-static-missing.txt" || true)
+      refs=""
+      for f in /usr/lib/swift_static/linux/*.a /usr/lib/swift/linux/*.so "$a" "$so"; do
+        case "$f" in */libFoundationEssentials.*|/usr/lib/*/libFoundation.a|/usr/lib/*/libFoundation.so) continue ;; esac
+        nm -u "$f" > /tmp/nm-u.txt || { echo "::error::nm -u failed on $f"; exit 1; }
+        rc=0; hit=$(grep -F -f "$OUT/checks/essentials-static-missing.txt" /tmp/nm-u.txt) || rc=$?
+        [ "$rc" -le 1 ] || { echo "::error::grep failed (exit $rc) on $f"; exit 1; }
+        [ -z "$hit" ] || refs="$refs$f: $hit"$'\n'
+      done
       if [ -n "$refs" ]; then echo "$refs" | head; echo "::error::an allowed-missing symbol is referenced by another library"; fail=1
       else echo "nm -u proof: no undefined reference to the allowed-missing symbols in /usr/lib/swift_static/linux/*.a, /usr/lib/swift/linux/*.so, rebuilt libFoundation.a/.so"; fi
     fi
