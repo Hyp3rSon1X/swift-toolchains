@@ -32,10 +32,7 @@ verdict "stock" /tmp/repro
 verdict "stock static" /tmp/repro-static
 [ "$v_ok" = 0 ] || { echo "::error::stock static libraries print OK: no longer affected"; stock_fail=1; }
 
-cp "$overlay/usr/lib/swift/linux/libFoundationEssentials.so" /usr/lib/swift/linux/libFoundationEssentials.so
-cp "$overlay/usr/lib/swift/linux/libFoundation.so" /usr/lib/swift/linux/libFoundation.so
-cp "$overlay/usr/lib/swift_static/linux/libFoundationEssentials.a" /usr/lib/swift_static/linux/libFoundationEssentials.a
-cp "$overlay/usr/lib/swift_static/linux/libFoundation.a" /usr/lib/swift_static/linux/libFoundation.a
+cp -a "$overlay/usr/." /usr/   # the overlay over the toolchain, as the tarball/image do
 swiftc -O -static-stdlib "$here/main.swift" -o /tmp/repro-static || exit 1
 ldd /tmp/repro | grep -E 'libFoundation(Essentials)?\.so'
 sha256sum /usr/lib/swift/linux/libFoundationEssentials.so "$overlay/usr/lib/swift/linux/libFoundationEssentials.so"

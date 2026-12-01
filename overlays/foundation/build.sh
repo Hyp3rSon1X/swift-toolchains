@@ -70,7 +70,27 @@ if [ "$(soname "$stock_so")" != "$(soname "$so")" ]; then echo "::error::SONAME 
 if ! diff <(needed "$stock_so") <(needed "$so"); then echo "::error::NEEDED set differs"; fail=1; fi
 if [ "$keep_fe" = 1 ]; then
   if ! diff -u "$OUT/checks/foundationessentials-shared-stock.txt" "$OUT/checks/foundationessentials-shared-built.txt"; then echo "::error::libFoundationEssentials.so symbol set differs"; fail=1; fi
-  if ! diff -u "$OUT/checks/foundationessentials-static-stock.txt" "$OUT/checks/foundationessentials-static-built.txt"; then echo "::error::libFoundationEssentials.a symbol set differs"; fail=1; fi
+  # Static archive only: the symbols listed in essentials-static-allowed-missing.txt may be absent from the rebuilt archive
+  # (stock minus built must be a subset of the list), nothing may be added (built minus stock empty). The shared .so
+  # check above has no allowlist.
+  allow="$(dirname "$0")/essentials-static-allowed-missing.txt"
+  grep -v '^#' "$allow" | grep -v '^$' | LC_ALL=C sort -u > "$OUT/checks/essentials-allowed.txt"
+  LC_ALL=C comm -23 "$OUT/checks/foundationessentials-static-stock.txt" "$OUT/checks/foundationessentials-static-built.txt" > "$OUT/checks/essentials-static-missing.txt"
+  LC_ALL=C comm -13 "$OUT/checks/foundationessentials-static-stock.txt" "$OUT/checks/foundationessentials-static-built.txt" > "$OUT/checks/essentials-static-added.txt"
+  if [ -s "$OUT/checks/essentials-static-added.txt" ] || [ -n "$(LC_ALL=C comm -23 "$OUT/checks/essentials-static-missing.txt" "$OUT/checks/essentials-allowed.txt")" ]; then
+    diff -u "$OUT/checks/foundationessentials-static-stock.txt" "$OUT/checks/foundationessentials-static-built.txt" || true
+    echo "::error::libFoundationEssentials.a symbol set differs beyond the allowlist"; fail=1
+  else
+    echo "libFoundationEssentials.a: allowed missing symbols (see essentials-static-allowed-missing.txt): $(wc -l < "$OUT/checks/essentials-static-missing.txt")"
+    sed 's/^/allowed-missing: /' "$OUT/checks/essentials-static-missing.txt"
+    # Proof that nothing else in the image references them: no undefined reference in any other Swift library, nor in
+    # the rebuilt libFoundation.a/.so (the stock libFoundationEssentials and libFoundation are replaced, so skipped).
+    if [ -s "$OUT/checks/essentials-static-missing.txt" ]; then
+      refs=$( { for f in /usr/lib/swift_static/linux/*.a /usr/lib/swift/linux/*.so; do case "$f" in */libFoundationEssentials.*|*/libFoundation.a|*/libFoundation.so) ;; *) nm -u "$f" ;; esac; done; nm -u "$a" "$so"; } 2>/dev/null | grep -F -f "$OUT/checks/essentials-static-missing.txt" || true)
+      if [ -n "$refs" ]; then echo "$refs" | head; echo "::error::an allowed-missing symbol is referenced by another library"; fail=1
+      else echo "nm -u proof: no undefined reference to the allowed-missing symbols in /usr/lib/swift_static/linux/*.a, /usr/lib/swift/linux/*.so, rebuilt libFoundation.a/.so"; fi
+    fi
+  fi
   if [ "$(soname "$fe_stock_so")" != "$(soname "$fe_so")" ]; then echo "::error::libFoundationEssentials SONAME differs"; fail=1; fi
   if ! diff <(needed "$fe_stock_so") <(needed "$fe_so"); then echo "::error::libFoundationEssentials NEEDED set differs"; fail=1; fi
 fi
@@ -96,7 +116,7 @@ fi
   echo "static symbols: $(wc -l < "$OUT/checks/foundation-static-built.txt") (identical to stock)"
   if [ "$keep_fe" = 1 ]; then
     echo "essentials shared symbols: $(wc -l < "$OUT/checks/foundationessentials-shared-built.txt") (identical to stock)"
-    echo "essentials static symbols: $(wc -l < "$OUT/checks/foundationessentials-static-built.txt") (identical to stock)"
+    echo "essentials static symbols: $(wc -l < "$OUT/checks/foundationessentials-static-built.txt") (stock minus $(wc -l < "$OUT/checks/essentials-static-missing.txt") allowlisted internal specializations)"
   fi
   (cd "$OUT" && sha256sum usr/lib/swift/linux/libFoundation.so usr/lib/swift_static/linux/libFoundation.a)
   [ "$keep_fe" != 1 ] || (cd "$OUT" && sha256sum usr/lib/swift/linux/libFoundationEssentials.so usr/lib/swift_static/linux/libFoundationEssentials.a)

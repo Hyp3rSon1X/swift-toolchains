@@ -1,0 +1,6 @@
+# Symbols that the rebuilt glibc libFoundationEssentials.a (swift_static/linux) may lack compared with the stock archive (SC-0057, 2026-12-01).
+# Both are generic specializations (Tg5) of the internal func readDataFromFile (swift-foundation Data+Reading.swift), which is neither
+# @usableFromInline nor package: no other module can reference them, their callers are inside FoundationEssentials, rebuilt as a whole.
+# The fix changed readBytesFromFile and the optimizer now inlines them. build.sh also proves with nm -u that no other library references them.
+$s20FoundationEssentials16readDataFromFile4path14reportProgress9maxLength7optionsAA0D0Vx_SbSiSgAH14ReadingOptionsVtKAA0F19SystemRepresentableRzRi_zlFAA3URLV_Tg5
+$s20FoundationEssentials16readDataFromFile4path14reportProgress9maxLength7optionsAA0D0Vx_SbSiSgAH14ReadingOptionsVtKAA0F19SystemRepresentableRzRi_zlFSS_Tg5
