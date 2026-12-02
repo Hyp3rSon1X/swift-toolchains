@@ -805,8 +805,10 @@ jobs:
             # SHA256SUMS covers every release asset, the static SDK and its manifest included (SwixAgent, 2026-10-24).
             (cd dist-sdk && sha256sum *.artifactbundle.tar.gz MANIFEST-static-sdk.txt) >> dist/SHA256SUMS
             sdk_name=$(basename dist-sdk/*.artifactbundle.tar.gz)
+            sdk_libs="libdispatch.a and libFoundation.a"
+            if [ -n "${SWIFT_FOUNDATION_REF:-}" ]; then sdk_libs="libdispatch.a, libFoundation.a and libFoundationEssentials.a"; fi
             sdk_note="
-          **Static Linux SDK (musl)**: \`${sdk_name}\`, the official ${SWIFT_VERSION} SDK with libdispatch.a and libFoundation.a${SWIFT_FOUNDATION_REF:+ and libFoundationEssentials.a} rebuilt from the fixes (for \`--swift-sdk\` builds). Checksum: \`$(cat dist-sdk/*.checksum)\`.
+          **Static Linux SDK (musl)**: \`${sdk_name}\`, the official ${SWIFT_VERSION} SDK with ${sdk_libs} rebuilt from the fixes (for \`--swift-sdk\` builds). Checksum: \`$(cat dist-sdk/*.checksum)\`.
           \`swift sdk install https://github.com/${{ github.repository }}/releases/download/swift-${RELEASE_ID}/${sdk_name} --checksum $(cat dist-sdk/*.checksum)\`
           "
           fi
