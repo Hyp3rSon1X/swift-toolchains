@@ -68,6 +68,11 @@ jobs:
           if [ -n "$(sed -n 's/^SWIFT_FOUNDATION_REF=//p' "releases/$id.env")" ] && [ -z "$(sed -n 's/^FOUNDATION_REF=//p' "releases/$id.env")" ]; then
             echo "::error::SWIFT_FOUNDATION_REF is set but FOUNDATION_REF is empty"; exit 1
           fi
+          # An llvm-project fork is only built into the rebuilt swift-frontend (jobs compiler-*), so it needs SWIFT_REF and its repo.
+          if [ -n "$(sed -n 's/^LLVM_PROJECT_REF=//p' "releases/$id.env")" ]; then
+            [ -n "$(sed -n 's/^SWIFT_REF=//p' "releases/$id.env")" ] || { echo "::error::LLVM_PROJECT_REF is set but SWIFT_REF is empty"; exit 1; }
+            [ -n "$(sed -n 's/^LLVM_PROJECT_REPO=//p' "releases/$id.env")" ] || { echo "::error::LLVM_PROJECT_REF is set but LLVM_PROJECT_REPO is empty"; exit 1; }
+          fi
           cat "releases/$id.env"
       - uses: docker/setup-buildx-action@v4
       - id: base
@@ -312,8 +317,9 @@ jobs:
         run: |
           { echo "### static SDK reproducers ${{ matrix.arch }}"; echo '```'; grep -hE '^(sc00|SUMMARY)' test-static-sdk.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-  # Compiler overlay (SC-0004): swift-frontend rebuilt from the patched swift tree and the swift-6.4.0-RELEASE
-  # LLVM/Clang trees inside the official image, then swapped into the official toolchain. Two chained jobs per arch
+  # Compiler overlay (SC-0004): swift-frontend rebuilt from the patched swift tree and the release's LLVM/Clang trees
+  # (SWIFT_UPSTREAM_TAG, or the llvm-project fork at LLVM_PROJECT_REF when the manifest sets it, SC-0058) inside the
+  # official image, then swapped into the official toolchain. Two chained jobs per arch
   # because the LLVM/Clang libraries alone take more than half the 6 h job cap on a 4-core runner; the build tree of the
   # first stage (objects removed) travels as a 1-day artifact.
   compiler-llvm:
@@ -334,13 +340,14 @@ jobs:
         env:
           BASE_RESOLVED: ${{ needs.meta.outputs.base }}
           BASE_SLIM_RESOLVED: ${{ needs.meta.outputs.base_slim }}
-      # The LLVM/Clang stage depends only on the upstream tag and the build script, not on the swift fix, so its
-      # packed output (~0.1 GB per arch) is cached under <component>-<tag>-<arch>-<hash> (docs: RETENTION).
+      # The LLVM/Clang stage depends only on the llvm-project revision (LLVM_PROJECT_REF, else the upstream tag) and the
+      # build script, not on the swift fix, so its packed output (~0.1 GB per arch) is cached under
+      # <component>-<llvm ref or tag>-<arch>-<hash> (docs: RETENTION).
       - id: cache
         uses: actions/cache/restore@v6
         with:
           path: llvm-stage.tar.zst
-          key: compiler-llvm-${{ env.SWIFT_UPSTREAM_TAG }}-${{ matrix.arch }}-${{ hashFiles('overlays/swift-frontend/build.sh') }}
+          key: compiler-llvm-${{ env.LLVM_PROJECT_REF || env.SWIFT_UPSTREAM_TAG }}-${{ matrix.arch }}-${{ hashFiles('overlays/swift-frontend/build.sh') }}
       - name: Free disk
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -348,7 +355,7 @@ jobs:
           df -h / | tail -1
       - name: Fetch sources
         if: steps.cache.outputs.cache-hit != 'true'
-        run: overlays/swift-frontend/fetch.sh "$PWD/ws" "$SWIFT_REPO" "$SWIFT_REF" "$SWIFT_UPSTREAM_TAG"
+        run: overlays/swift-frontend/fetch.sh "$PWD/ws" "$SWIFT_REPO" "$SWIFT_REF" "$SWIFT_UPSTREAM_TAG" "${LLVM_PROJECT_REPO:-}" "${LLVM_PROJECT_REF:-}"
       - name: Build LLVM and Clang libraries
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -367,7 +374,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         with:
           path: llvm-stage.tar.zst
-          key: compiler-llvm-${{ env.SWIFT_UPSTREAM_TAG }}-${{ matrix.arch }}-${{ hashFiles('overlays/swift-frontend/build.sh') }}
+          key: compiler-llvm-${{ env.LLVM_PROJECT_REF || env.SWIFT_UPSTREAM_TAG }}-${{ matrix.arch }}-${{ hashFiles('overlays/swift-frontend/build.sh') }}
       - uses: actions/upload-artifact@v7
         with:
           name: compiler-llvm-${{ matrix.arch }}
@@ -397,7 +404,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift
           df -h / | tail -1
       - name: Fetch sources
-        run: overlays/swift-frontend/fetch.sh "$PWD/ws" "$SWIFT_REPO" "$SWIFT_REF" "$SWIFT_UPSTREAM_TAG"
+        run: overlays/swift-frontend/fetch.sh "$PWD/ws" "$SWIFT_REPO" "$SWIFT_REF" "$SWIFT_UPSTREAM_TAG" "${LLVM_PROJECT_REPO:-}" "${LLVM_PROJECT_REF:-}"
       - uses: actions/download-artifact@v8
         with:
           name: compiler-llvm-${{ matrix.arch }}
@@ -469,10 +476,12 @@ jobs:
         run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0029-noncopyable-borrowed-capture/run.sh /w/compiler | tee test-noncopyable-borrowed-capture.log
       - name: Test the swapped frontend (SC-0043 no false 'try' warning in local functions of skipped bodies, swiftlang/swift#91082)
         run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0043-skipped-local-function-effects/run.sh /w/compiler | tee test-skipped-local-function-effects.log
+      - name: Test the swapped frontend (SC-0058 SimplifyCFG sinks no swifterror slot into a phi, CoroSplit crash; llvm/llvm-project#217372)
+        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0058-simplifycfg-swifterror-sink/run.sh /w/compiler | tee test-simplifycfg-swifterror-sink.log
       - name: Summary
         if: always()
         run: |
-          { echo "### compiler ${{ matrix.arch }}"; echo '```'; cat compiler/MANIFEST-*.txt 2>/dev/null; grep -hE '^(stock|patched|swift build|SUMMARY)' test-compiler.log test-isolation.log test-typed-throws.log test-coercion-lifetime.log test-typed-throws-opaque.log test-isolation-region.log test-optional-chain-await.log test-tsan-noncopyable-let.log test-moveonly-dead-end.log test-coercion-alignment.log test-span-throwing-result.log test-noncopyable-borrowed-capture.log test-skipped-local-function-effects.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### compiler ${{ matrix.arch }}"; echo '```'; cat compiler/MANIFEST-*.txt 2>/dev/null; grep -hE '^(stock|patched|swift build|SUMMARY)' test-compiler.log test-isolation.log test-typed-throws.log test-coercion-lifetime.log test-typed-throws-opaque.log test-isolation-region.log test-optional-chain-await.log test-tsan-noncopyable-let.log test-moveonly-dead-end.log test-coercion-alignment.log test-span-throwing-result.log test-noncopyable-borrowed-capture.log test-skipped-local-function-effects.log test-simplifycfg-swifterror-sink.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   # SwiftPM overlay (SC-0024): usr/bin/swift-package rebuilt from the patched SwiftPM fork the way the official Linux
   # toolchain builds it (recipe from SwixForge's swix/6.4.0 branch), compared with the image's own SwiftPM (NEEDED/RUNPATH,
@@ -842,7 +851,7 @@ jobs:
 
           Statically linked binaries (\`--static-swift-stdlib\`) must be rebuilt to pick up fixes in static libraries.
           ${sdk_note:-}
-          Source: ${LIBDISPATCH_REPO:+libdispatch ${LIBDISPATCH_REPO}@${LIBDISPATCH_REF}} ${FOUNDATION_REPO:+foundation ${FOUNDATION_REPO}@${FOUNDATION_REF}} ${SWIFT_FOUNDATION_REF:+swift-foundation (libFoundationEssentials) ${SWIFT_FOUNDATION_REPO}@${SWIFT_FOUNDATION_REF}} ${SWIFTPM_REPO:+swiftpm ${SWIFTPM_REPO}@${SWIFTPM_REF}}
+          Source: ${SWIFT_REF:+swift (swift-frontend) ${SWIFT_REPO}@${SWIFT_REF}} ${LLVM_PROJECT_REF:+llvm-project (in swift-frontend) ${LLVM_PROJECT_REPO}@${LLVM_PROJECT_REF}} ${LIBDISPATCH_REPO:+libdispatch ${LIBDISPATCH_REPO}@${LIBDISPATCH_REF}} ${FOUNDATION_REPO:+foundation ${FOUNDATION_REPO}@${FOUNDATION_REF}} ${SWIFT_FOUNDATION_REF:+swift-foundation (libFoundationEssentials) ${SWIFT_FOUNDATION_REPO}@${SWIFT_FOUNDATION_REF}} ${SWIFTPM_REPO:+swiftpm ${SWIFTPM_REPO}@${SWIFTPM_REF}}
           EOF
           gh release create "swift-${RELEASE_ID}" dist/*.tar.gz dist/SHA256SUMS "${sdk_files[@]}" \
             -R "${{ github.repository }}" --target "${{ github.sha }}" \
