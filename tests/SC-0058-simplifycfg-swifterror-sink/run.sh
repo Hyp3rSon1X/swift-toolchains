@@ -18,7 +18,8 @@ compile() { # <label> <swift-frontend>; prints "<exit code> <crash marker found:
   rm -f "$out/$1.o"
   timeout -k 30 600 "$2" -frontend -c "$here/repro.ll" -O -target arm64-apple-macos26.0 -o "$out/$1.o" >"$out/$1.log" 2>&1
   local rc=$? crash=no
-  grep -q emitSetAndGetSwiftErrorValueAround "$out/$1.log" && crash=yes
+  # swift.org's macOS frontend is stripped (no symbol names in the stack dump); its pass trace still names the coroutine
+  grep -q -e emitSetAndGetSwiftErrorValueAround -e 'While splitting coroutine' "$out/$1.log" && crash=yes
   echo "$rc $crash"
 }
 
