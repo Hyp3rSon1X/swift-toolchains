@@ -572,7 +572,7 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          { echo "### swiftpm ${{ matrix.arch }}"; echo '```'; grep -hE '^(stock|patched|SUMMARY)' test-swiftpm.log test-swiftbuild-wmo.log test-swift-test-utf8.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### swiftpm ${{ matrix.arch }}"; echo '```'; grep -hsE '^(stock|patched|SUMMARY)' test-swiftpm.log test-swiftbuild-wmo.log test-swift-test-utf8.log || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   package:
     needs: [meta, build, compiler-test, swiftpm-test]
