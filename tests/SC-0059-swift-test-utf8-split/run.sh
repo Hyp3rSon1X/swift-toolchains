@@ -5,13 +5,13 @@
 # with no warning (swiftlang/swift-package-manager#10636; fixed on main by #10647, not in any 6.4 release).
 # pkg/ prints 2000 "line N ◇◇..." lines (20 × "◇", 3 bytes each), so nearly every read boundary splits a character.
 # Stock swift-package is informational (it should lose lines); with the patched swift-package every "line N" must
-# arrive once, with all 40000 "◇" and no U+FFFD.
+# arrive once, with all 40000 "◇" and no U+FFFD (Swift Testing is disabled: its own output contains "◇").
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; patched_spm="$(realpath "$1")"
 expected=2000; glyphs=$((expected * 20))
 run() { # <label>; prints "<swift test exit code> <distinct 'line N' count> <'◇' count> <U+FFFD count>"
   rm -rf /tmp/pkg; cp -r "$here/pkg" /tmp/pkg
-  ( cd /tmp/pkg && timeout 900 swift test ) > "/tmp/$1.log" 2>&1
+  ( cd /tmp/pkg && timeout 900 swift test --disable-swift-testing ) > "/tmp/$1.log" 2>&1
   local rc=$? f="/tmp/$1.log"
   echo "$rc $(grep -oE 'line [0-9]+ ' "$f" | sort -u | wc -l) $(grep -o '◇' "$f" | wc -l) $(grep -o $'\xef\xbf\xbd' "$f" | wc -l)"
 }
