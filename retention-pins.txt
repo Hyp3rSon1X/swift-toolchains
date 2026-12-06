@@ -6,7 +6,6 @@
 # Format: <id>  # <owner>, <date added>, <reason / until>
 6.4.0-hyp3r.15  # several downstream projects, 2026-10-16 (extended 2026-11-16): noble image, static Linux SDK bundle and ubuntu24.04 tarball, referenced by digest/checksum in CI, until all of them have moved
 6.4.0-hyp3r.13  # downstream CI image pinned by GHCR digest, 2026-10-15: kept on request (2026-11-16)
-6.4.1-hyp3r.3  # downstream project CI, 2026-10-21: noble image by digest on its main and integration branches, until it moves at a milestone boundary
 6.4.1-hyp3r.4  # downstream device runtime and cross-build images, 2026-10-21 (plus one CI job image, 2026-11-16): aarch64 tarball/overlay, noble image and static SDK by digest/checksum, until all of them have moved
 6.4.0-hyp3r.17  # downstream CI builder image FROM the noble image by digest, 2026-10-22, until it moves
 6.4.1-hyp3r.5  # downstream service CI and production builds, 2026-11-15: noble image by digest and static SDK, kept until that project says otherwise
