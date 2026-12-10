@@ -8,11 +8,18 @@ on:
       release:
         type: string
         required: true
+      moving_tag:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       release:
         description: "Release id (file releases/<id>.env)"
         required: true
+      moving_tag:
+        description: "Also move the <swift version>-noble tag to this release (false to re-push an older release)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -47,12 +54,16 @@ jobs:
           printf %s "$P" | skopeo login --username "$U" --password-stdin "$REG"
           printf '%s:%s' "$U" "$P" > "$RUNNER_TEMP/reg-auth" && chmod 600 "$RUNNER_TEMP/reg-auth"
       - name: Copy images (all architectures, digests preserved)
+        env:
+          MOVING_TAG: ${{ inputs.moving_tag }}
         run: |
           set -euo pipefail
+          tags=("${RELEASE_ID}-noble")
+          if [ "$MOVING_TAG" = true ]; then tags+=("${SWIFT_VERSION}-noble"); else echo "moving tag ${SWIFT_VERSION}-noble left as is"; fi
           # GHCR tag suffix -> mirror repository
           for pair in ":swift" "-slim:swift-slim"; do
             sfx="${pair%%:*}"; repo="${pair#*:}"
-            for tag in "${RELEASE_ID}-noble" "${SWIFT_VERSION}-noble"; do
+            for tag in "${tags[@]}"; do
               skopeo copy --all --preserve-digests --retry-times 3 \
                 "docker://${SRC}/swift:${tag}${sfx}" "docker://${REG}/${NS}/${repo}:${tag}"
               skopeo inspect --raw "docker://${REG}/${NS}/${repo}:${tag}" > m.json
