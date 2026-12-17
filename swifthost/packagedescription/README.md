@@ -1,11 +1,11 @@
 # SwiftPM PackageDescription for WebAssembly (threads, tail calls)
 
-`PackageDescription` and `CompilerPluginSupport` from SwiftPM 6.4.2, built as static libraries for
+`PackageDescription` and `CompilerPluginSupport` from SwiftPM 6.4.4, built as static libraries for
 `wasm32-unknown-wasip1-threads` with WebAssembly tail calls. A `Package.swift` manifest compiled against them is a
 WASI command: run it in a WebAssembly runtime with `-fileno 1` and it writes the manifest JSON to standard output,
 exactly as SwiftPM reads it from a natively built manifest.
 
-They match the `swift-6.4.2-RELEASE_wasm-threads-tailcall` Swift SDK (release `swifthost-sdk-wasip1-threads-6.4.2-2`).
+They match the `swift-6.4.4-RELEASE_wasm-threads-tailcall` Swift SDK (release `swifthost-sdk-wasip1-threads-6.4.4-1`).
 Like everything compiled for that SDK, they are built with `-Xcc -mtail-call`; a manifest must be compiled with the same
 flag, which the SDK's toolset sets.
 
@@ -13,7 +13,7 @@ flag, which the SDK's toolset sets.
 
 |  | `essentials` | `foundation` |
 |-|-|-|
-| Sources | SwiftPM `swift-6.4.2-RELEASE` plus `swiftpm-wasi-foundation-essentials.patch` | SwiftPM `swift-6.4.2-RELEASE`, unpatched |
+| Sources | SwiftPM `swift-6.4.4-RELEASE` plus `swiftpm-wasi-foundation-essentials.patch` | SwiftPM `swift-6.4.4-RELEASE`, unpatched |
 | Imports | `FoundationEssentials` and `WASILibc` (implementation-only) | `Foundation` (implementation-only) |
 | ICU, FoundationInternationalization, CoreFoundation | not linked | linked |
 | `Package.swift` that imports only `PackageDescription` | 18 MB module, 94 MiB peak RSS in WAMR | 61 MB module, 193 MiB peak RSS |
@@ -67,7 +67,7 @@ swiftc -target wasm32-unknown-wasip1-threads -sdk <sdk>/WASI.sdk -resource-dir <
   `WAMR_BUILD_LIB_WASI_THREADS=1`): `iwasm --stack-size=1048576 --heap-size=16777216 manifest.wasm -context <json> -fileno 1`.
   `-fileno <fd>` names the descriptor PackageDescription writes the JSON to. `-context` carries the package directory and
   git information for manifests that use `Context`; it is optional otherwise.
-- The `.swiftmodule` files are tied to the compiler that built them (Swift 6.4.2 with the tail-call changes of the SDK
+- The `.swiftmodule` files are tied to the compiler that built them (Swift 6.4.4 with the tail-call changes of the SDK
   recipe). The `.swiftinterface` files are there for reference and for toolchains that can build them; compiling a
   manifest from them needs `-Xcc -mtail-call` and the same SDK.
 - Conditional compilation in a manifest sees the platform the manifest is compiled for: `#if os(WASI)` and
@@ -77,15 +77,15 @@ swiftc -target wasm32-unknown-wasip1-threads -sdk <sdk>/WASI.sdk -resource-dir <
 ## Building
 
 ```
-SDK_BUNDLE=<unpacked swift-6.4.2-RELEASE_wasm-threads-tailcall.artifactbundle> \
+SDK_BUNDLE=<unpacked swift-6.4.4-RELEASE_wasm-threads-tailcall.artifactbundle> \
 SWIFTC=<swiftc that built the SDK> TOOLS=<directory with wasm-ld and llvm-ar> OUT=<empty directory> ./build.sh
 OUT=<same> SDK_ZIP=<the SDK zip> DIST=<release directory> ./package.sh
 ```
 
 `build.sh` clones SwiftPM (`SWIFTPM_REPO`, default upstream) at the pinned commit
-`8054c59f07a9c8cc8e67b3ec57870710c7154854`, applies the patch to a second copy, and compiles both variants with SwiftPM's
-own flags (`-swift-version 5 -enable-library-evolution -package-description-version 999.0`, `-D USE_IMPL_ONLY_IMPORTS`
-for PackageDescription, module interfaces emitted) plus `-O`, `-wmo`, `-parse-as-library` and the SDK flags. It also
+`b07bd1c8e823e5ebdd8ece58b87b01e848eb7cb0` (`swift-6.4.4-RELEASE`), applies the patch to a second copy, and
+compiles both variants with SwiftPM's own flags (`-swift-version 5 -enable-library-evolution -package-description-version 999.0`,
+`-D USE_IMPL_ONLY_IMPORTS` for PackageDescription, module interfaces emitted) plus `-O`, `-wmo`, `-parse-as-library` and the SDK flags. It also
 sets `-enable-upcoming-feature ConciseMagicFile`, which turns `#file` in two `fatalError` messages from the absolute
 build path into `PackageDescription/PackageDependency.swift`, so the archives hold no local paths.
 `package.sh` writes one zip per variant with fixed modification times and sorted entries, so repackaging the same build

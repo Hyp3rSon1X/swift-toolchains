@@ -1,12 +1,12 @@
-# Swift 6.4.2 SDK for WebAssembly with threads and tail calls
+# Swift 6.4.4 SDK for WebAssembly with threads and tail calls
 
-This is the recipe for the `swift-6.4.2-RELEASE_wasm-threads-tailcall` Swift SDK artifact bundle. The target is
+This is the recipe for the `swift-6.4.4-RELEASE_wasm-threads-tailcall` Swift SDK artifact bundle. The target is
 `wasm32-unknown-wasip1-threads`, like the plain threads SDK built by the parent directory, but async code uses real tail
 calls.
 
 ## Why
 
-Swift 6.4.2 has no `swifttailcc` for WebAssembly. Async functions use `swiftcc`, so every continuation is an ordinary
+Swift 6.4.4 has no `swifttailcc` for WebAssembly. Async functions use `swiftcc`, so every continuation is an ordinary
 call. Each `await` that does not suspend nests one frame on the WebAssembly stack, for example an inline actor hop, an
 executor switch, or an async call that returns at once. A loop of about 1,700 such awaits overflows a 1 MiB stack, and
 long hop chains corrupt memory before that.
@@ -20,44 +20,45 @@ The stack depth then stays flat: 10,000,000 awaits and 1,000,000 actor hops run 
 
 ## Sources
 
-Same as the parent recipe (`../fetch-src.sh`, tag `swift-6.4.2-RELEASE`), except for three repositories:
+Same as the parent recipe (`../fetch-src.sh`, tag `swift-6.4.4-RELEASE`), except for three repositories. The swift and
+llvm-project branches carry the same commits as the 6.4.2 ones (`hyp3r/wasm-sdk/6.4.2`, last built as
+`swifthost-sdk-wasip1-threads-6.4.2-8`), rebased onto `swift-6.4.4-RELEASE`; none of them is in 6.4.4.
+"Changes in -3" to "Changes in -8" below describe the 6.4.2 releases that added them.
 
-- `swift`: Hyp3rSon1X/swift, branch `hyp3r/wasm-sdk/6.4.2`, `fd5fcb133ad28ba1ac3036cae9a5afd9a120c753`.
-  It is `swift-6.4.2-RELEASE` (`83eb12448e4`) plus five cherry-picks and four fixes of our own (the SDK `-4` was built from
-  `37591f512993731dc2a9739dfb2912fdf5d17775`, `-5` from `b906bfb4bb352e9c935b6750d23c533da9d6de70` and `-6` from
-  `6c40b6bc98c804e83d339a9db7e1538256dd5fbc`; `-7` is `-6` with a new toolset):
-  - `d7dcf221748b7fb3d9fbedb45fd6df20f5cc8748`, swiftlang/swift#88074, "Wasm: add tests for swiftasyncc tail calls".
+- `swift`: Hyp3rSon1X/swift, branch `hyp3r/wasm-sdk/6.4.4`, `50f35e58c260aaa6eb3d6b38edc77331fc24bde0`.
+  It is `swift-6.4.4-RELEASE` (`92e53ed5986f`) plus five cherry-picks and four fixes of our own:
+  - `5d967e76101f8c3b780b91f572a6b24e263bd5fb`, swiftlang/swift#88074, "Wasm: add tests for swiftasyncc tail calls".
     Tests only; the next pick's test edits need it.
-  - `3c9966afca9c1e207dcf0b23b39971d81c3bdff6`, swiftlang/swift#93062, "[IRGen] Preserve async-context attributes in
+  - `6e6dddc6577e2965c1ea09b8cd5f7cc24c58f77b`, swiftlang/swift#93062, "[IRGen] Preserve async-context attributes in
     concurrency runtime metadata". It adds `swiftasync` to the declarations of `swift_task_switch` and
     `swift_asyncLet_finish`. Without it, the backend gives the declaration and the runtime definition different wasm
     signatures, and every actor hop or `async let` produces an invalid module.
-  - `1f3eac39b6aa7401100afbd931eec3a68acf8d7a`, swiftlang/swift#93586, "[Concurrency] Don't sleep while the
+  - `4b06cc43dc0b04ee2315b9734feaca3c56a5c1b7`, swiftlang/swift#93586, "[Concurrency] Don't sleep while the
     cooperative executor has jobs to run".
-  - `37591f512993731dc2a9739dfb2912fdf5d17775`, "[Synchronization] Take the wasm Mutex as contended after waiting"
-    (new in `-3`, not yet upstream). See "Changes in -3".
-  - `44bbd0de55f` (cherry-picked from `a410437bcfac6a87609f761ac8d7c3520f6085a3`), swiftlang/swift#94088, "[Runtime] Fix
-    _swift_stdlib_immortalize producing objects that revert to regular refcounting" (new in `-5`). See "Changes in -5".
-  - `b906bfb4bb352e9c935b6750d23c533da9d6de70`, "[Runtime] Define _swift_stdlib_immortalize with the C calling
-    convention" (new in `-5`, not yet upstream). See "Changes in -5".
-  - `6c40b6bc98c804e83d339a9db7e1538256dd5fbc`, "[Serialization] Serialize differentiability witnesses in a deterministic order" (new in `-6`,
-    not yet upstream). See "Changes in -6".
-  - `6a0ae441f208a87b837efa6f454bf85ab856ca61`, "[Serialization] Serialize functions referenced only by debug info in a
-    deterministic order" (not yet upstream). It is in the build since `-8` and changes no file of the bundle (it concerns
-    Embedded Swift modules, which the bundle does not have).
-  - `fd5fcb133ad28ba1ac3036cae9a5afd9a120c753` (cherry-picked from `8ddc55c72ba0d561b241cab475ca3fee8bac036c`),
-    swiftlang/swift#92018, "[wasm] Enable multi-threaded wasi-threads Concurrency" (new in `-8`). See "Changes in -8".
-- `llvm-project`: Hyp3rSon1X/llvm-project, branch `hyp3r/wasm-sdk/6.4.2`,
-  `11627bca6d44ea33b0fbb74d4c5c0e6c45acc087`. It is `swift-6.4.2-RELEASE` (`fb5f84d903a3`) plus three cherry-picks:
-  - `b9c55a400656eb43be1215828cee8f6eaa970e94`, swiftlang/llvm-project#12648 (a squash of llvm/llvm-project#188296
+  - `a85dd57594b1d4c77eef78b351d1f0f97dbddd3c`, "[Synchronization] Take the wasm Mutex as contended after waiting"
+    (not yet upstream). See "Changes in -3".
+  - `1b15fe8346a53cc45616678a6f36a7190c527d70`, swiftlang/swift#94088, "[Runtime] Fix _swift_stdlib_immortalize producing
+    objects that revert to regular refcounting". See "Changes in -5".
+  - `1cab45dabc7ba8a0df7eb5afd73298e853683514`, "[Runtime] Define _swift_stdlib_immortalize with the C calling
+    convention" (not yet upstream). See "Changes in -5".
+  - `a18d16671733b4a1e562ed79fd707ccc425ff014`, "[Serialization] Serialize differentiability witnesses in a deterministic
+    order" (not yet upstream). See "Changes in -6".
+  - `e62e930c97ceae312b74b7dd6501e62dc15ee78f`, "[Serialization] Serialize functions referenced only by debug info in a
+    deterministic order" (not yet upstream). It changes no file of the bundle (it concerns Embedded Swift modules, which
+    the bundle does not have).
+  - `50f35e58c260aaa6eb3d6b38edc77331fc24bde0`, swiftlang/swift#92018, "[wasm] Enable multi-threaded wasi-threads
+    Concurrency". See "Changes in -8".
+- `llvm-project`: Hyp3rSon1X/llvm-project, branch `hyp3r/wasm-sdk/6.4.4`,
+  `890f392d18a599e63330f5264158ce4e79e4a0dd`. It is `swift-6.4.4-RELEASE` (`b665d3e35c3c`) plus three cherry-picks:
+  - `68ec3e66a7f1d0d4c82fc3b7a11d4715cf629503`, swiftlang/llvm-project#12648 (a squash of llvm/llvm-project#188296
     and #203330), "Wasm: support tail calls in `CallingConv::SwiftTail`".
-  - `fd9bc2e181b7bb10baffb64662c924bbf52f3734`, llvm/llvm-project#230073, "[WebAssembly] Preserve tail-call pseudos
+  - `213eb105ba4ec60b6935f9ebed66d737c1f90145`, llvm/llvm-project#230073, "[WebAssembly] Preserve tail-call pseudos
     during stack-protector splitting". Without it, a tail call in a function with a stack protector is invalid.
-  - `38e6c0073c423c3945a92d8bb4bf43db029b9d56`, llvm/llvm-project#227491, "[WebAssembly] Do not tail call with byval
+  - `890f392d18a599e63330f5264158ce4e79e4a0dd`, llvm/llvm-project#227491, "[WebAssembly] Do not tail call with byval
     arguments". Without it, a struct passed by value in tail position points into a released frame.
-- `wasi-libc`: Hyp3rSon1X/wasi-libc, branch `hyp3r/wasm-sdk/6.4.2`, `85613c6915f511541354e6f285e6d6a59900581d`
-  (new in `-4`). It is Swift 6.4.2's wasi-libc pin (`2fc32bc81b9f`) plus one commit of our own, "Export a per-thread
-  __stack_limit global on wasi-threads" (not yet upstream). See "Changes in -4".
+- `wasi-libc`: Hyp3rSon1X/wasi-libc, branch `hyp3r/wasm-sdk/6.4.2`, `85613c6915f511541354e6f285e6d6a59900581d`, the
+  same commit as in 6.4.2: Swift 6.4.4 pins the same wasi-libc (`2fc32bc81b9f`). It adds one commit of our own,
+  "Export a per-thread __stack_limit global on wasi-threads" (not yet upstream). See "Changes in -4".
 
 `build-system.patch` touches `utils/swift_build_support` only. It adds `-mtail-call` (C/C++) and `-Xcc -mtail-call`
 (Swift) to the threads stdlib and runtime, and to the threads builds of libxml2, Foundation (swift-foundation,
@@ -223,7 +224,7 @@ export W=<empty build directory>
 ./use-forks.sh                                  # swift, llvm-project and wasi-libc to the fork commits, applies build-system.patch
 ../build.sh                                     # upstream build-script --build-wasi-stdlib (ends with "build-script exit 1": see below)
 ../gen-sdk.sh wasm32-unknown-wasip1-threads
-./package.sh                                    # writes $W/dist-tailcall/swift-6.4.2-RELEASE_wasm-threads-tailcall.artifactbundle.zip
+./package.sh                                    # writes $W/dist-tailcall/swift-6.4.4-RELEASE_wasm-threads-tailcall.artifactbundle.zip
 ```
 
 `../build.sh` ends with `build-script exit 1` at the swiftsyntax `swift run` step. That is expected once all WebAssembly
@@ -236,7 +237,7 @@ recompiles the objects whose sources changed.
 
 Differences from the parent recipe:
 - The swift, llvm-project and wasi-libc sources and `build-system.patch` described above.
-- `package.sh` renames the bundle, artifact and info.json entry to `swift-6.4.2-RELEASE_wasm-threads-tailcall`. The
+- `package.sh` renames the bundle, artifact and info.json entry to `swift-6.4.4-RELEASE_wasm-threads-tailcall`. The
   triple stays the same, so select the SDK by its id.
 - The toolset adds `-Xcc -mtail-call` to `swiftCompiler`, and `-mtail-call` to `cCompiler` and `cxxCompiler`.
 - The Embedded variant is removed, as in the parent recipe.
@@ -247,8 +248,8 @@ Differences from the parent recipe:
 - Code built without the flag is not supported. It links, but calls to `swift_continuation_await`
   (`withCheckedContinuation`, `withUnsafeContinuation`) trap. The caller's own frames also still nest.
 - The Swift compiler needs the swift pick #93062, and its LLVM needs #12648, #230073 and #227491. SwiftHostCompiler
-  `swifthost-6.4.2-3` and later have all four. The swift.org 6.4.2 toolchain does not: with it, `-Xcc -mtail-call`
-  has no effect on async code, which is the unsupported case above.
+  `swifthost-6.4.4-1` has all four (for the 6.4.2 SDKs: `swifthost-6.4.2-3` and later). The swift.org 6.4.4 toolchain
+  does not: with it, `-Xcc -mtail-call` has no effect on async code, which is the unsupported case above.
 - The runtime needs the tail-call proposal. For WAMR, use `-DWAMR_BUILD_TAIL_CALL=1` and
   `-DWAMR_BUILD_LIB_WASI_THREADS=1`.
 

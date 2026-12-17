@@ -1,9 +1,9 @@
 # Built-in Swift macro plugins as WebAssembly
 
-One WASI command, `swift-builtin-macros-6.4.2-wasm32-wasip1.wasm`, that serves every macro library the
-Swift 6.4.2 toolchain ships, all on a single swift-syntax:
+One WASI command, `swift-builtin-macros-6.4.4-wasm32-wasip1.wasm`, that serves every macro library the
+Swift 6.4.4 toolchain ships, all on a single swift-syntax:
 
-| Module | Source (tag swift-6.4.2-RELEASE) | Types |
+| Module | Source (tag swift-6.4.4-RELEASE) | Types |
 |-|-|-|
 | ObservationMacros | swiftlang/swift `lib/Macros/Sources/ObservationMacros` | ObservableMacro, ObservationTrackedMacro, ObservationIgnoredMacro |
 | SwiftMacros | swiftlang/swift `lib/Macros/Sources/SwiftMacros` | OptionSetMacro, TaskLocalMacro, DebugDescriptionMacro, _DebugDescriptionPropertyMacro, DistributedResolvableMacro, SwiftifyImportMacro, SwiftifyImportProtocolMacro |
@@ -15,7 +15,10 @@ etc. and swift-syntax's `resolveMacro(moduleName:typeName:)` resolves the same f
 module names. The libraries' own `@main` files (TestingMacrosMain.swift, FoundationMacros.swift) are excluded;
 `Sources/BuiltinMacrosPlugin/BuiltinMacrosPlugin.swift` lists all types instead.
 
-## Plugin ABI (swift-syntax 6.4.2, `CompilerPluginMessageHandler.swift`, `os(WASI)`)
+The 6.4.4 tags carry the same macro sources as 6.4.2 (byte-identical `lib/Macros`, swift-syntax 050f1a346fbb,
+swift-testing and swift-foundation macro targets); the module is rebuilt with the 6.4.4 toolchain and SDK.
+
+## Plugin ABI (swift-syntax 6.4.4, `CompilerPluginMessageHandler.swift`, `os(WASI)`)
 
 - Exports: `memory`, `_start`, `swift_wasm_macro_v1_pump` (`@_expose(wasm, ...)`, no parameters, no result).
 - Imports: `wasi_snapshot_preview1` only (args, environ, fd_close/fdstat_get/prestat*/read/seek/write, path_open,
@@ -36,10 +39,10 @@ module names. The libraries' own `@main` files (TestingMacrosMain.swift, Foundat
 ## Build
 
 `build.sh [WORKDIR]` (default `./build`): needs `src/{swift-syntax,swift-testing,swift-foundation}`
-and a sparse `src/swift` (`lib/Macros`, `LICENSE.txt`), all at swift-6.4.2-RELEASE, the swift.org
-`swift-6.4.2-RELEASE_wasm` SDK bundle (`SDKBUNDLE`) and the swift-6.4.2-hyp3r.9 toolchain (`TC`); `WRAP` optionally
+and a sparse `src/swift` (`lib/Macros`, `LICENSE.txt`), all at swift-6.4.4-RELEASE, the swift.org
+`swift-6.4.4-RELEASE_wasm` SDK bundle (`SDKBUNDLE`) and the swift-6.4.4-hyp3r.1 toolchain (`TC`); `WRAP` optionally
 prefixes the heavy build command. It symlinks the library sources
-into `pkg/Sources`, then runs `swift build --swift-sdks-path ... --swift-sdk swift-6.4.2-RELEASE_wasm -c release
+into `pkg/Sources`, then runs `swift build --swift-sdks-path ... --swift-sdk swift-6.4.4-RELEASE_wasm -c release
 -Xlinker --strip-all`. `package-dist.sh` adds licenses, `macros-provenance.json`, `macros-SHA256SUMS`.
 `tools/wasm-inspect.py` lists sections/imports/exports without wabt.
 

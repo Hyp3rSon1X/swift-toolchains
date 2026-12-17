@@ -25,12 +25,25 @@ IWASM_FLAGS=(--stack-size=1048576 --heap-size=16777216)
 
 ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time()*1000'; }
 
+# Peak RSS of a command: `/usr/bin/time -l` on macOS; elsewhere (Linux images often lack time(1)) a python wrapper that
+# prints the same line, in bytes.
+case $(uname -s) in
+  Darwin) TIMED=(/usr/bin/time -l);;
+  *) TIMED=(python3 -I -c 'import resource, subprocess, sys
+rc = subprocess.call(sys.argv[1:])
+print("%20d  maximum resident set size" % (resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024), file=sys.stderr)
+sys.exit(rc if rc >= 0 else 128 - rc)');;
+esac
+
+# fsize <file>: size in bytes.
+fsize() { if [ "$(uname -s)" = Darwin ]; then stat -f %z "$1"; else stat -c %s "$1"; fi; }
+
 # run_wasm <manifest.wasm> <dir>: runs it in WAMR the way SwiftPM runs a manifest and fills RUN_RC, RUN_MS, RSS_MIB.
-# The JSON goes to <dir>/manifest.json, the runtime's stderr and /usr/bin/time -l output to <dir>/run.err.
+# The JSON goes to <dir>/manifest.json, the runtime's stderr and the peak RSS line (TIMED) to <dir>/run.err.
 run_wasm() {
   local t0 t1
   t0=$(ms)
-  /usr/bin/time -l "$IWASM" "${IWASM_FLAGS[@]}" "$1" -context "$CONTEXT_JSON" -fileno 1 > "$2/manifest.json" 2> "$2/run.err"
+  "${TIMED[@]}" "$IWASM" "${IWASM_FLAGS[@]}" "$1" -context "$CONTEXT_JSON" -fileno 1 > "$2/manifest.json" 2> "$2/run.err"
   RUN_RC=$?
   t1=$(ms)
   RUN_MS=$((t1 - t0))

@@ -30,6 +30,6 @@ for m in "$MANIFESTS"/*.swift; do
   warn=$(grep -c 'wasm-ld: warning' "$D/compile.log"); sig=$(grep -c 'signature mismatch' "$D/compile.log")
   rebuild=$(grep -c 'rebuilding module\|building module .* from\|compiling .* from its module interface' "$D/compile.log")
   RUN_RC=-; RUN_MS=-; RSS_MIB=-; EQUAL=no; size=-
-  if [ $crc = 0 ]; then size=$(stat -f %z "$D/manifest.wasm"); run_wasm "$D/manifest.wasm" "$D"; compare_ref "$n" "$D"; fi
+  if [ $crc = 0 ]; then size=$(fsize "$D/manifest.wasm"); run_wasm "$D/manifest.wasm" "$D"; compare_ref "$n" "$D"; fi
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$tv" "$crc" "$warn" "$sig" "$rebuild" $((t1 - t0)) "$size" "$RUN_RC" "$RUN_MS" "$RSS_MIB" "$EQUAL" | tee -a "$OUT/results.tsv"
 done
