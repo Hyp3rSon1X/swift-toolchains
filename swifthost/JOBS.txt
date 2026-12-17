@@ -1,10 +1,10 @@
-SwiftHostCompiler job recipe (swifthost-6.4.2-N)
+SwiftHostCompiler job recipe (swifthost-6.4.4-N)
 ================================================
 
 How to turn Swift sources into a WASI command module (.wasm) with the three
 library calls, against the swift.org Swift SDK for WebAssembly
-swift-6.4.2-RELEASE_wasm
-(artifactbundle SHA-256 83baca83553f8c443cda7b84800912e6e709c3acd2e7ebf277794ca5836c0da5).
+swift-6.4.4-RELEASE_wasm
+(artifactbundle SHA-256 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734).
 
 These are the jobs `swiftc -target wasm32-unknown-wasip1 -static-stdlib` runs
 with that SDK, minus the out-of-process pieces (driver, clang link driver,
@@ -15,7 +15,7 @@ Placeholders
 ------------
 
   $SDK    absolute path of the SDK's target directory:
-          <bundle>/swift-6.4.2-RELEASE_wasm/wasm32-unknown-wasip1
+          <bundle>/swift-6.4.4-RELEASE_wasm/wasm32-unknown-wasip1
   $SW     $SDK/swift.xctoolchain/usr/lib/swift_static
   $CACHE  writable directory for the clang module cache (keep it between
           builds; the first build fills it with the WASILibc and SwiftShims
@@ -85,7 +85,7 @@ provides; the library contains no macro implementations. Add, per call:
 The server must answer getCapability with protocol version 8 and the feature
 "load-plugin-library", loadPluginLibrary, and the expansion requests
 (expandFreestandingMacro, expandAttachedMacro); the message formats are those
-of swift-syntax 6.4.2 (Sources/SwiftCompilerPluginMessageHandling/
+of swift-syntax 6.4.4 (Sources/SwiftCompilerPluginMessageHandling/
 PluginMessages.swift). A macro whose module has no -load-resolved-plugin fails
 with "external macro implementation type ... could not be found ...; plugin
 for module ... not found"; a malformed reply fails that macro with an error

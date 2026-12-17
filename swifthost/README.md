@@ -1,12 +1,13 @@
 # SwiftHostCompiler
 
-The Swift 6.4.2 compiler, clang and wasm-ld as a static library for iOS, the iOS simulator and macOS (arm64,
+The Swift 6.4.4 compiler, clang and wasm-ld as a static library for iOS, the iOS simulator and macOS (arm64,
 deployment target 27.0). An app links it and compiles Swift source to WebAssembly (wasm32-unknown-wasip1) in its
 own process: no subprocesses, no JIT, and no dynamic loading unless the app names a plugin server library. The output
 runs in any WASI preview 1 runtime, for example WAMR in interpreter mode.
 
-It compiles against the official swift.org Swift SDK for WebAssembly, `swift-6.4.2-RELEASE_wasm`
-(artifactbundle SHA-256 `83baca83553f8c443cda7b84800912e6e709c3acd2e7ebf277794ca5836c0da5`), which the app ships
+It compiles against the official swift.org Swift SDK for WebAssembly, `swift-6.4.4-RELEASE_wasm`
+(artifactbundle SHA-256 `01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734`; `swifthost-6.4.2-*` used
+`swift-6.4.2-RELEASE_wasm`), which the app ships
 or downloads itself. Programs can use the standard library, Foundation (FoundationEssentials,
 FoundationInternationalization), Observation's runtime, Synchronization, RegexBuilder and the other modules in that
 SDK. Macros work through an in-process plugin server that the app provides (see Macros). Since -9 it also compiles
@@ -98,8 +99,9 @@ them (for example as WebAssembly plugin modules in its own runtime) and answers 
 - `-in-process-plugin-server-path <library>`: a dynamic library that exports `swift_inproc_plugins_handle_message`,
   loaded by the library (macOS; not for App Store iOS apps).
 
-The release also carries `swift-builtin-macros-6.4.2-wasm32-wasip1.wasm`: the built-in macro plugins
-(ObservationMacros, SwiftMacros, TestingMacros, FoundationMacros) from the `swift-6.4.2-RELEASE` sources as one
+The release also carries `swift-builtin-macros-6.4.4-wasm32-wasip1.wasm` (`swift-builtin-macros-6.4.2-wasm32-wasip1.wasm` up to
+`swifthost-6.4.2-12`): the built-in macro plugins
+(ObservationMacros, SwiftMacros, TestingMacros, FoundationMacros) from the `swift-6.4.4-RELEASE` sources as one
 WebAssembly (WASI command) module using swift-syntax's wasm plugin ABI (`_start`, then `swift_wasm_macro_v1_pump`
 per message, 8-byte little-endian length framing on stdin/stdout); load the same file under each module name. Its
 recipe, test host and provenance are in `macros/` of the swift-toolchains repository.
@@ -154,6 +156,23 @@ headers, found through `--sysroot`) and link `-lc++ -lc++abi`, which the Swift l
 libc++abi has no exception runtime, while clang turns C++ exceptions on by default: a target that throws, or uses a
 throwing part of libc++ (`std::map::at`, `std::function`, ...), links only when compiled with `-fno-exceptions`. The
 threads SDK from `-7` passes `-fno-exceptions` for C++ in its toolset, so SwiftPM builds need no manifest flag there.
+
+## Changes in swifthost-6.4.4-1
+
+- Swift 6.4.4. The compiler, clang and wasm-ld are built from `swift-6.4.4-RELEASE` with every in-process change of
+  `swifthost-6.4.2-12` (cherry-picked unchanged) and the compiler fixes of the macOS toolchain `swift-6.4.4-hyp3r.1`.
+  Modules built by a Swift 6.4.4 compiler (Xcode 27.3, `swift-6.4.4-hyp3r.1`, the 6.4.4 SDKs below) load; modules built
+  by a 6.4.2 compiler do not, so rebuild precompiled modules (for example Testing) with a 6.4.4 compiler.
+- Use it with `swift-6.4.4-RELEASE_wasm` (swift.org) or the threads SDK `swifthost-sdk-wasip1-threads-6.4.4-1`
+  (artifact id `swift-6.4.4-RELEASE_wasm-threads-tailcall`, the 6.4.4 counterpart of `-8`), and with
+  `swifthost-packagedescription-6.4.4-1`.
+- Compiler fixes new compared with `-12`: a false "no calls to throwing functions occur within try expression"
+  warning on `try #require` in local functions of skipped bodies (SC-0043); a SIL verifier crash when an escaping
+  closure or local function captures a borrowed noncopyable closure parameter (SC-0029, backport of
+  swiftlang/swift#93618); an `-O` crash in LLVM's CoroSplit for some async throwing functions, from SimplifyCFG
+  sinking swifterror stores through a phi (SC-0058, backport of llvm/llvm-project#217372).
+- `swift-builtin-macros-6.4.4-wasm32-wasip1.wasm` replaces the 6.4.2 module. Its sources are unchanged between 6.4.2
+  and 6.4.4; it is rebuilt with Swift 6.4.4 against `swift-6.4.4-RELEASE_wasm`.
 
 ## Changes in swifthost-6.4.2-12
 
@@ -414,18 +433,20 @@ contract. In short:
 
 ## Source and patches
 
-Built from public forks, on top of Swift 6.4.2:
+Built from public forks, on top of Swift 6.4.4 (`swifthost-6.4.2-*`: the same patches on Swift 6.4.2, branches
+`hyp3r/ios-host/6.4.2`):
 
 | Repository | Branch | Commit |
 |-|-|-|
-| [Hyp3rSon1X/swift](https://github.com/Hyp3rSon1X/swift) | `hyp3r/ios-host/6.4.2` | `786691cd69d0ba221ded9028f3b8057352c063ee` |
-| [Hyp3rSon1X/llvm-project](https://github.com/Hyp3rSon1X/llvm-project) | `hyp3r/ios-host/6.4.2` | `6d8c598c2be47e43ebe2939f33678b184bfaf965` |
-| swiftlang/swift-cmark | tag `swift-6.4.2-RELEASE` | `924936d0427cb25a61169739a7660230bffa6ea6` |
-| swiftlang/swift-experimental-string-processing | tag `swift-6.4.2-RELEASE` | `7581e7b803d2ccc58409e45e1bfde40146cb8e41` |
-| swiftlang/swift-syntax | tag `swift-6.4.2-RELEASE` | `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf` |
+| [Hyp3rSon1X/swift](https://github.com/Hyp3rSon1X/swift) | `hyp3r/ios-host/6.4.4` | `7947914e0ba49caf7d235068108918e27542dfd1` |
+| [Hyp3rSon1X/llvm-project](https://github.com/Hyp3rSon1X/llvm-project) | `hyp3r/ios-host/6.4.4` | `57f7f1db00e99ab3a20110382b7c8eeecfa84ddb` |
+| swiftlang/swift-cmark | tag `swift-6.4.4-RELEASE` | `08ddb528923cc1a6527e02b7a1aee9e516ca749a` |
+| swiftlang/swift-experimental-string-processing | tag `swift-6.4.4-RELEASE` | `1aff0639198e4dd7845c16d24f9700f77b975609` |
+| swiftlang/swift-syntax | tag `swift-6.4.4-RELEASE` | `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf` (same as 6.4.2) |
 
-The swift branch is `swift-6.4.2-RELEASE` plus the compiler fixes of `swift-6.4.2-hyp3r.7` in this repository
-(see `releases/6.4.2-hyp3r.7.env`), plus these changes for running in-process:
+The swift branch is `hyp3r/release/6.4.4` (`swift-6.4.4-RELEASE` plus the compiler fixes of the macOS toolchain
+`swift-6.4.4-hyp3r.1` in this repository, see `releases/macos/6.4.4-hyp3r.1.env`), plus these changes for running
+in-process (cherry-picked unchanged from `hyp3r/ios-host/6.4.2`):
 
 - `[Frontend]` `performFrontend` and `autolink_extract_main` overloads that take the diagnostic stream, so each call
   writes to its own file descriptor instead of the process's stderr.
@@ -518,9 +539,11 @@ The swift branch is `swift-6.4.2-RELEASE` plus the compiler fixes of `swift-6.4.
     generation pass manager, and the temporary output is discarded when the compile was cancelled.
 - `[SILGen]` (from `swifthost-6.4.2-12`, `786691cd69d`) the async main entry point calls `swift_createExecutors` with the
   configured executor factory on WASI targets without `-disable-availability-checking` (also in `swift-6.4.2-hyp3r.13`;
-  not upstream yet).
+  not upstream yet). On 6.4.4 this change comes with `hyp3r/release/6.4.4` (SC-0055).
 
-The llvm-project branch is `swift-6.4.2-RELEASE` plus:
+
+The llvm-project branch is `hyp3r/release/6.4.4` (`swift-6.4.4-RELEASE` plus the backport of llvm/llvm-project#217372,
+SC-0058: SimplifyCFG no longer sinks swifterror stores through a phi) plus:
 
 - `[Support]` `LLVM_ENABLE_SIGNAL_HANDLERS` (CMake option, default on): when off, LLVM never installs its
   process-wide handlers for SIGINT, SIGTERM, SIGHUP, SIGUSR1/2, SIGINFO and the others.
@@ -567,12 +590,12 @@ A published `swifthost-*` release is never changed: its assets are never replace
 
 ## Rebuilding
 
-On an Apple silicon Mac with Xcode 27.2, CMake and Ninja; about 3 GB for the sources and 1 GB per slice. `VERSION`
+On an Apple silicon Mac with Xcode 27.3, CMake and Ninja; about 3 GB for the sources and 1 GB per slice. `VERSION`
 is the release id: the slices compile it into the library (`swifthost_version()`), and `package` names the release
-after its argument, so pass the same id to both (`VERSION` defaults to `swifthost-6.4.2-3`, whatever you package):
+after its argument, so pass the same id to both (`VERSION` defaults to `swifthost-6.4.4-1`, whatever you package):
 
 ```sh
-export VERSION=swifthost-6.4.2-3             # the release id you are building
+export VERSION=swifthost-6.4.4-1             # the release id you are building
 swifthost/scripts/build.sh sources           # clones the pinned commits into ./src
 swifthost/scripts/build.sh native            # host llvm-tblgen and clang-tblgen
 swifthost/scripts/build.sh slice iphoneos
