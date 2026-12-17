@@ -5,8 +5,8 @@
 #   foundation  unpatched sources, imports Foundation
 #
 # Usage: SDK_BUNDLE=<dir> SWIFTC=<path> TOOLS=<dir> [SWIFTPM_REPO=<url or path>] [OUT=<dir>] build.sh
-#   SDK_BUNDLE  the unpacked swift-6.4.2-RELEASE_wasm-threads-tailcall.artifactbundle directory
-#   SWIFTC      the swiftc that built that SDK (Swift 6.4.2 with the tail-call patches)
+#   SDK_BUNDLE  the unpacked swift-6.4.4-RELEASE_wasm-threads-tailcall.artifactbundle directory
+#   SWIFTC      the swiftc that built that SDK (Swift 6.4.4 with the tail-call patches)
 #   TOOLS       a directory with wasm-ld and llvm-ar (put on PATH; swiftc links through them)
 #   OUT         build directory, default ./out; the results are in $OUT/variants/<variant>
 set -euo pipefail
@@ -18,9 +18,9 @@ TOOLS=${TOOLS:?set TOOLS}
 SWIFTPM_REPO=${SWIFTPM_REPO:-https://github.com/swiftlang/swift-package-manager.git}
 OUT=${OUT:-$PWD/out}
 
-SWIFTPM_TAG=swift-6.4.2-RELEASE
-SWIFTPM_COMMIT=8054c59f07a9c8cc8e67b3ec57870710c7154854
-SDK_ID=swift-6.4.2-RELEASE_wasm-threads-tailcall
+SWIFTPM_TAG=swift-6.4.4-RELEASE
+SWIFTPM_COMMIT=b07bd1c8e823e5ebdd8ece58b87b01e848eb7cb0
+SDK_ID=swift-6.4.4-RELEASE_wasm-threads-tailcall
 PATCH=$HERE/swiftpm-wasi-foundation-essentials.patch
 TRIPLE=wasm32-unknown-wasip1-threads
 

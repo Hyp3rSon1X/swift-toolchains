@@ -1,12 +1,12 @@
 #!/bin/bash
-# Compile+link probes with the swift.org 6.4.2 swiftc against a threads bundle, then run in iwasm-threads.
+# Compile+link probes with the swift.org 6.4.4 swiftc against a threads bundle, then run in iwasm-threads.
 # Usage: run-swiftorg.sh <label> <bundle-dir>
 set -u
 W=${W:?set W to the build directory}
 HERE=$(cd "$(dirname "$0")" && pwd)
 L=$1; BUNDLE=$2
-B=$BUNDLE/swift-6.4.2-RELEASE_wasm-threads/wasm32-unknown-wasip1-threads
-SWC=$W/tools/swiftorg-6.4.2/swift-6.4.2-RELEASE-osx-package.pkg/Payload/usr/bin/swiftc
+B=$BUNDLE/swift-6.4.4-RELEASE_wasm-threads/wasm32-unknown-wasip1-threads
+SWC=$W/tools/swiftorg-6.4.4/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/bin/swiftc
 IWASM=$W/tools/wamr-build-threads/iwasm
 OUT=$W/evidence/swiftorg-$L; rm -rf $OUT; mkdir -p $OUT
 CC=(-Xcc -matomics -Xcc -mbulk-memory -Xcc -mthread-model -Xcc posix -Xcc -pthread -Xcc -ftls-model=local-exec)

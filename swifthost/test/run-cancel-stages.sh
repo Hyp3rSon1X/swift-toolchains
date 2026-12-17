@@ -6,7 +6,7 @@
 #
 # <lib> is a slice's prelinked SwiftHostCompiler.o (or a libSwiftHostCompiler.a that keeps its local symbols: the
 # test finds the stages by the addresses of compiler functions in its own binary). <sdk-target-dir> is
-# .../swift-6.4.2-RELEASE_wasm.artifactbundle/swift-6.4.2-RELEASE_wasm/wasm32-unknown-wasip1. The simulator run
+# .../swift-6.4.4-RELEASE_wasm.artifactbundle/swift-6.4.4-RELEASE_wasm/wasm32-unknown-wasip1. The simulator run
 # uses a temporary device or the shared one of a test session (sim-device.sh); stopping the script (HUP, INT, TERM)
 # stops the test.
 set -euo pipefail

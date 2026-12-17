@@ -4,10 +4,10 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=${1:-$PWD/build}
-TCROOT=${TCROOT:-$HOME/Library/Developer/Toolchains/swift-6.4.2-hyp3r.9.xctoolchain}
-SDKBUNDLE=${SDKBUNDLE:?set SDKBUNDLE to the unpacked swift-6.4.2-RELEASE_wasm.artifactbundle}
-SDKTGZ_SHA=83baca83553f8c443cda7b84800912e6e709c3acd2e7ebf277794ca5836c0da5
-D=$W/dist; WASM=swift-builtin-macros-6.4.2-wasm32-wasip1.wasm
+TCROOT=${TCROOT:-$HOME/Library/Developer/Toolchains/swift-6.4.4-hyp3r.1.xctoolchain}
+SDKBUNDLE=${SDKBUNDLE:?set SDKBUNDLE to the unpacked swift-6.4.4-RELEASE_wasm.artifactbundle}
+SDKTGZ_SHA=01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
+D=$W/dist; WASM=swift-builtin-macros-6.4.4-wasm32-wasip1.wasm
 cp "$W/src/swift-syntax/LICENSE.txt" "$D/LICENSE-swift-syntax.txt"
 cp "$W/src/swift-testing/LICENSE.txt" "$D/LICENSE-swift-testing.txt"
 cp "$W/src/swift/LICENSE.txt" "$D/LICENSE-swift.txt"
@@ -27,7 +27,7 @@ mods = {
  "TestingMacros": ["SuiteDeclarationMacro", "TestDeclarationMacro", "ExpectMacro", "RequireMacro", "AmbiguousRequireMacro", "NonOptionalRequireMacro", "ExpectThrowsMacro", "RequireThrowsMacro", "RequireThrowsNeverMacro", "ExitTestExpectMacro", "ExitTestRequireMacro", "ExitTestCapturedValueMacro", "ExitTestBadCapturedValueMacro", "ExitTestIncorrectlyCapturedValueMacro", "TagMacro", "SourceLocationMacro", "PragmaMacro"],
  "FoundationMacros": ["PredicateMacro", "ExpressionMacro", "BundleMacro"],
 }
-src = lambda n, url: {"repo": url, "tag": "swift-6.4.2-RELEASE", "commit": sha(f"{W}/src/{n}")}
+src = lambda n, url: {"repo": url, "tag": "swift-6.4.4-RELEASE", "commit": sha(f"{W}/src/{n}")}
 prov = {
  "modules": [{
   "file": os.environ["WASM"], "bytes": os.path.getsize(f"{D}/{os.environ['WASM']}"),
@@ -45,10 +45,10 @@ prov = {
   "swift": dict(src("swift", "https://github.com/swiftlang/swift"), paths=["lib/Macros/Sources/ObservationMacros", "lib/Macros/Sources/SwiftMacros"]),
  },
  "compiler": {"swiftVersion": os.environ["SWIFT_VERSION"], "toolchainBundleId": os.environ["BUNDLE_ID"]},
- "wasmSdk": {"id": "swift-6.4.2-RELEASE_wasm", "artifactBundleTarGzSha256": os.environ["SDKTGZ_SHA"], "source": "swift.org"},
+ "wasmSdk": {"id": "swift-6.4.4-RELEASE_wasm", "artifactBundleTarGzSha256": os.environ["SDKTGZ_SHA"], "source": "swift.org"},
  "build": {
-  "recipe": "swifthost/macros in swift-toolchains (branch swifthost-6.4.2-2-macros)",
-  "command": "swift build --swift-sdks-path <dir with bundle> --swift-sdk swift-6.4.2-RELEASE_wasm -c release --product swift-builtin-macros -Xlinker --strip-all",
+  "recipe": "swifthost/macros in swift-toolchains (branch swifthost-6.4.4)",
+  "command": "swift build --swift-sdks-path <dir with bundle> --swift-sdk swift-6.4.4-RELEASE_wasm -c release --product swift-builtin-macros -Xlinker --strip-all",
   "notes": ["TestingMacrosMain.swift and FoundationMacros.swift (library @main entry points) excluded; replaced by BuiltinMacrosPlugin.swift",
             "TestingMacros built with the swift-testing package settings (ExistentialAny, AccessLevelOnImport, InternalImportsByDefault, MemberImportVisibility, Lifetimes, InferIsolatedConformances, SWT_BUILDING_SWIFT_TESTING_CONTENT); '-allowable-client' flag omitted",
             "FoundationMacros built with the swift-foundation package settings (StrictConcurrency, ImportMacroAliases, InferSendableFromCaptures, MemberImportVisibility, Swift 5 mode, AccessLevelOnImport)"],

@@ -855,7 +855,7 @@ static void *worker(void *unused) {
 
   const char *v = swifthost_version();
   printf("version: %s\n", v);
-  CHECK(v && strstr(v, "6.4.2"), "version string lacks 6.4.2");
+  CHECK(v && strstr(v, "6.4.4"), "version string lacks 6.4.4");
 
   for (int i = 0; i < 3; ++i) {
     char *tag = fmt("hello-onone-%d", i);

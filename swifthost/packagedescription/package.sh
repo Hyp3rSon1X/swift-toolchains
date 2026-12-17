@@ -1,6 +1,6 @@
 #!/bin/bash
 # Packages the two variants built by build.sh into one deterministic zip each, plus SHA256SUMS.
-# Usage: OUT=<build.sh output dir> SDK_ZIP=<swift-6.4.2-RELEASE_wasm-threads-tailcall.artifactbundle.zip> [DIST=<dir>] package.sh
+# Usage: OUT=<build.sh output dir> SDK_ZIP=<swift-6.4.4-RELEASE_wasm-threads-tailcall.artifactbundle.zip> [DIST=<dir>] package.sh
 # Layout of each zip (one top-level directory):
 #   PackageDescription.swiftmodule/  CompilerPluginSupport.swiftmodule/   swiftmodule, swiftdoc, swiftinterface, private.swiftinterface
 #   lib/libPackageDescription.a  lib/libCompilerPluginSupport.a  lib/link-libs.txt
@@ -10,9 +10,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$(cd "${OUT:?set OUT}" && pwd)
 SDK_ZIP=${SDK_ZIP:?set SDK_ZIP}
 DIST=${DIST:-$OUT/dist}
-RELEASE=swifthost-packagedescription-6.4.2-1
+RELEASE=swifthost-packagedescription-6.4.4-1
 PATCH=$HERE/swiftpm-wasi-foundation-essentials.patch
-SDK_ID=swift-6.4.2-RELEASE_wasm-threads-tailcall
+SDK_ID=swift-6.4.4-RELEASE_wasm-threads-tailcall
 read -r SWIFTPM_TAG SWIFTPM_COMMIT < "$OUT/swiftpm-version.txt"
 SDK_SHA=$(shasum -a 256 "$SDK_ZIP" | cut -d' ' -f1)
 PATCH_SHA=$(shasum -a 256 "$PATCH" | cut -d' ' -f1)
@@ -47,13 +47,13 @@ doc = {
         "paths": ["Sources/Runtimes/PackageDescription", "Sources/Runtimes/CompilerPluginSupport"],
         "patch": None if patch_sha == "none" else {"file": "swiftpm-wasi-foundation-essentials.patch", "sha256": patch_sha},
     },
-    # The compiler that built the SDK (see the SDK recipe's README for the cherry-picks on top of swift-6.4.2-RELEASE).
+    # The compiler that built the SDK (see the SDK recipe's README for the cherry-picks on top of swift-6.4.4-RELEASE).
     "compiler": {
         "version": lines(compiler)[0],
-        "swift": {"repository": "https://github.com/Hyp3rSon1X/swift", "branch": "hyp3r/wasm-sdk/6.4.2",
-                  "commit": "a9c0b4f09a79885037a86d377ccb470efee6a939"},
-        "llvm-project": {"repository": "https://github.com/Hyp3rSon1X/llvm-project", "branch": "hyp3r/wasm-sdk/6.4.2",
-                         "commit": "11627bca6d44ea33b0fbb74d4c5c0e6c45acc087"},
+        "swift": {"repository": "https://github.com/Hyp3rSon1X/swift", "branch": "hyp3r/wasm-sdk/6.4.4",
+                  "commit": "50f35e58c260aaa6eb3d6b38edc77331fc24bde0"},
+        "llvm-project": {"repository": "https://github.com/Hyp3rSon1X/llvm-project", "branch": "hyp3r/wasm-sdk/6.4.4",
+                         "commit": "890f392d18a599e63330f5264158ce4e79e4a0dd"},
     },
     "sdk": {"id": sdk_id, "artifact_bundle_zip_sha256": sdk_sha},
     "flags": lines(flags),

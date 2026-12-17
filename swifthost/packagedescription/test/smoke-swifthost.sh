@@ -7,7 +7,7 @@ set -u
 . "$(dirname "$0")/common.sh"
 VARIANT_DIR=$(cd "${1:?variant dir}" && pwd); OUT=${2:?out dir}
 : "${SDK_BUNDLE:?}" "${IWASM:?}" "${DRV:?}" "${REF:?}"
-SDK_ID=swift-6.4.2-RELEASE_wasm-threads-tailcall; TRIPLE=wasm32-unknown-wasip1-threads
+SDK_ID=swift-6.4.4-RELEASE_wasm-threads-tailcall; TRIPLE=wasm32-unknown-wasip1-threads
 SDK=$SDK_BUNDLE/$SDK_ID/$TRIPLE; SW=$SDK/swift.xctoolchain/usr/lib/swift_static
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 LIBS=(); while read -r l; do [ -n "$l" ] && LIBS+=("$l"); done < "$VARIANT_DIR/lib/link-libs.txt"

@@ -5,7 +5,7 @@
 #   run-smoke.sh iphonesimulator <lib> <sdk-target-dir> <iwasm> [work-dir]
 #
 # <lib> is a slice's libSwiftHostCompiler.a (or the prelinked SwiftHostCompiler.o).
-# <sdk-target-dir> is .../swift-6.4.2-RELEASE_wasm.artifactbundle/swift-6.4.2-RELEASE_wasm/wasm32-unknown-wasip1.
+# <sdk-target-dir> is .../swift-6.4.4-RELEASE_wasm.artifactbundle/swift-6.4.4-RELEASE_wasm/wasm32-unknown-wasip1.
 # <iwasm> is a macOS WAMR iwasm. The simulator run creates a temporary simulator device (named swifthost-smoke-<pid>,
 # deleted on exit; see sim-device.sh, which also has the shared device of a test session), runs the test in it, and
 # then runs the produced modules in iwasm on the host. Stopping the script (HUP, INT, TERM) stops the test.

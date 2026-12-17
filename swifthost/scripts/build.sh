@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds SwiftHostCompiler from source on an Apple silicon Mac with Xcode 27.2.
+# Builds SwiftHostCompiler from source on an Apple silicon Mac with Xcode 27.3.
 #
 #   build.sh sources                 clone the sources at the pinned commits into $SRC
 #   build.sh native                  host llvm-tblgen and clang-tblgen (into $BUILD/native)
@@ -9,7 +9,7 @@
 #                                    from all three slices, in $BUILD/dist/<release-id>
 #
 # For a release, set VERSION to the release id for the slice steps and pass the same id to package:
-#   export VERSION=swifthost-6.4.2-3; build.sh slice iphoneos; ...; build.sh package "$VERSION"
+#   export VERSION=swifthost-6.4.4-1; build.sh slice iphoneos; ...; build.sh package "$VERSION"
 #
 # <slice> is iphoneos, iphonesimulator or macosx (all arm64, deployment target 27.0).
 # Every step is re-runnable: cmake and ninja continue where they stopped.
@@ -21,7 +21,7 @@
 #   NATIVE   directory with host llvm-tblgen and clang-tblgen (default $BUILD/native/bin)
 #   JOBS     parallel jobs (default: all cores)
 #   VERSION  version label compiled into the compiler and returned by swifthost_version()
-#            (default swifthost-6.4.2-3, whatever id package gets); set it to the release id
+#            (default swifthost-6.4.4-1, whatever id package gets); set it to the release id
 #   SOURCEKIT 1: also build the in-process sourcekitd (the C API of sourcekitd.h, no XPC service)
 #            and prelink it into the same object, which then also exports its 191 C entry points
 #            (default 0: the compiler alone, as released in swifthost-6.4.2-3)
@@ -31,22 +31,22 @@ SRC=$(mkdir -p "${SRC:-src}" && cd "${SRC:-src}" && pwd)
 BUILD=$(mkdir -p "${BUILD:-build}" && cd "${BUILD:-build}" && pwd)
 NATIVE=${NATIVE:-$BUILD/native/bin}
 JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
-VERSION=${VERSION:-swifthost-6.4.2-3}
+VERSION=${VERSION:-swifthost-6.4.4-1}
 SOURCEKIT=${SOURCEKIT:-0}
 CC=$(xcrun -f clang)
 CXX=$(xcrun -f clang++)
 
 # Pinned sources. swift and llvm-project carry the patches listed in the README.
 SWIFT_REPO=https://github.com/Hyp3rSon1X/swift.git
-SWIFT_COMMIT=786691cd69d0ba221ded9028f3b8057352c063ee
+SWIFT_COMMIT=7947914e0ba49caf7d235068108918e27542dfd1
 LLVM_REPO=https://github.com/Hyp3rSon1X/llvm-project.git
-LLVM_COMMIT=6d8c598c2be47e43ebe2939f33678b184bfaf965
+LLVM_COMMIT=57f7f1db00e99ab3a20110382b7c8eeecfa84ddb
 CMARK_REPO=https://github.com/swiftlang/swift-cmark.git
-CMARK_TAG=swift-6.4.2-RELEASE
+CMARK_TAG=swift-6.4.4-RELEASE
 STRING_PROCESSING_REPO=https://github.com/swiftlang/swift-experimental-string-processing.git
-STRING_PROCESSING_TAG=swift-6.4.2-RELEASE
+STRING_PROCESSING_TAG=swift-6.4.4-RELEASE
 SWIFT_SYNTAX_REPO=https://github.com/swiftlang/swift-syntax.git
-SWIFT_SYNTAX_TAG=swift-6.4.2-RELEASE
+SWIFT_SYNTAX_TAG=swift-6.4.4-RELEASE
 
 slice_vars() {
   case $1 in

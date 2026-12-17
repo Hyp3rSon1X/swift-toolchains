@@ -1,11 +1,11 @@
 #!/bin/bash
-# Fetches the swift-6.4.2-RELEASE sources (release/6.4.2 update-checkout scheme pins) into $W/src.
+# Fetches the swift-6.4.4-RELEASE sources (update-checkout scheme pins of that tag, the same as 6.4.2's) into $W/src.
 # Usage: W=<build dir> [LOCAL_CHECKOUT=<update-checkout tree>] fetch-src.sh
 # With LOCAL_CHECKOUT, the large repositories become worktrees of that tree's clones (which must have the tag);
 # otherwise everything is shallow-cloned from GitHub. Both give the same commits.
 set -u
 W=${W:?set W to the build directory}
-T=swift-6.4.2-RELEASE
+T=swift-6.4.4-RELEASE
 mkdir -p "$W/src"; cd "$W/src"
 cl() { # name url ref
   [ -e "$1" ] || git clone --quiet --depth 1 --branch "$3" "$2" "$1"; }

@@ -2,15 +2,15 @@
 # Turns the generator's threads bundle (built with build-system.patch) into the tail-call release zip.
 # Usage: W=<build dir> [GEN=<generator bundle>] [OUT=<dir>] package.sh   (after ../build.sh and ../gen-sdk.sh)
 # Changes to the generator output, nothing else:
-#  1. renamed swift-6.4.2-RELEASE_wasm-threads -> swift-6.4.2-RELEASE_wasm-threads-tailcall (bundle directory, artifact
+#  1. renamed swift-6.4.4-RELEASE_wasm-threads -> swift-6.4.4-RELEASE_wasm-threads-tailcall (bundle directory, artifact
 #     directory, info.json artifact key and variant path); the triple stays wasm32-unknown-wasip1-threads;
 #  2. toolset.json: -Xcc -mtail-call for swiftCompiler, -mtail-call for cCompiler and cxxCompiler, and (from -7)
 #     -fno-exceptions for cxxCompiler only (the SDK's libc++abi has no exception runtime);
-#  3. the Embedded Swift variant removed (upstream 6.4.2 builds no Embedded stdlib for wasip1-threads).
+#  3. the Embedded Swift variant removed (upstream 6.4.4 builds no Embedded stdlib for wasip1-threads).
 set -euo pipefail
 W=${W:?set W to the build directory}
-OLD=swift-6.4.2-RELEASE_wasm-threads
-ID=swift-6.4.2-RELEASE_wasm-threads-tailcall
+OLD=swift-6.4.4-RELEASE_wasm-threads
+ID=swift-6.4.4-RELEASE_wasm-threads-tailcall
 GEN=${GEN:-$W/src/swift-sdk-generator/Bundles/$OLD.artifactbundle}   # where swift-sdk-generator writes it
 OUT=${OUT:-$W/dist-tailcall}
 STAGE=$OUT/final

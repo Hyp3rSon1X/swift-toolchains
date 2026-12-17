@@ -8,7 +8,7 @@
 set -o pipefail   # (bash 3.2: no -u, empty arrays)
 HERE=$(cd "$(dirname "$0")" && pwd)
 WASM=$1; HOST=$2; OUT=$3; NATIVE_EXE=${4:-}
-TC=${TC:-$HOME/Library/Developer/Toolchains/swift-6.4.2-hyp3r.9.xctoolchain/usr}
+TC=${TC:-$HOME/Library/Developer/Toolchains/swift-6.4.4-hyp3r.1.xctoolchain/usr}
 SDK=$(xcrun --show-sdk-path)
 XCPLUG=$(xcode-select -p)/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins
 mkdir -p "$OUT"

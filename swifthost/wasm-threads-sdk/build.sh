@@ -1,9 +1,9 @@
 #!/bin/bash
-# swift-6.4.2-RELEASE wasm32-unknown-wasip1 + wasip1-threads stdlib packages and Swift SDK. Run inside build-slot.
+# swift-6.4.4-RELEASE wasm32-unknown-wasip1 + wasip1-threads stdlib packages and Swift SDK. Run inside build-slot.
 # Usage: build.sh [--dry-run]
 set -uo pipefail
 W=${W:?set W to the build directory}
-export TOOLCHAIN_VERSION=swift-6.4.2-RELEASE
+export TOOLCHAIN_VERSION=swift-6.4.4-RELEASE
 export SWIFT_BUILD_ROOT=$W/build
 export PATH=/opt/homebrew/bin:$PATH
 cd $W/src
@@ -17,6 +17,6 @@ swift/utils/build-script --release --no-assertions --no-swift-stdlib-assertions 
   --skip-build-benchmarks --skip-test-wasi-stdlib --skip-test-swift --skip-test-cmark --skip-test-libdispatch --skip-test-foundation --skip-test-xctest \
   --skip-early-swift-driver --no-llvm-include-tests --build-embedded-stdlib=0 --build-embedded-stdlib-cross-compiling=0 \
   --skip-build-lldb --swift-driver --swiftsyntax --install-llvm --llvm-install-components="llvm-ar;llvm-ranlib;llvm-nm;llvm-objdump;clang;clang-resource-headers;builtins;runtimes;clang-features-file;lld" --install-swift --install-swiftsyntax --install-swift-driver \
-  --extra-cmake-options="-DSWIFT_TOOLCHAIN_VERSION=swift-6.4.2-RELEASE -DSWIFT_APPEND_VC_REV=OFF" \
+  --extra-cmake-options="-DSWIFT_TOOLCHAIN_VERSION=swift-6.4.4-RELEASE -DSWIFT_APPEND_VC_REV=OFF" \
   --jobs "${BUILD_SLOT_JOBS:-4}" "$@"
 echo "build-script exit $? after $(( $(date +%s) - S ))s"

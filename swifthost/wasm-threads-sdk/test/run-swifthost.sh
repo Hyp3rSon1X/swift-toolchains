@@ -4,7 +4,7 @@
 set -u
 W=${W:?set W to the build directory}
 HERE=$(cd "$(dirname "$0")" && pwd)
-L=$1; SDK=$2/swift-6.4.2-RELEASE_wasm-threads/wasm32-unknown-wasip1-threads
+L=$1; SDK=$2/swift-6.4.4-RELEASE_wasm-threads/wasm32-unknown-wasip1-threads
 SW=$SDK/swift.xctoolchain/usr/lib/swift_static
 DRV=$W/tools/swifthost_drv
 OUT=$W/evidence/swifthost-$L; rm -rf $OUT; mkdir -p $OUT; CACHE=$OUT/modcache

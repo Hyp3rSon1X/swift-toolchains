@@ -1,12 +1,12 @@
 #!/bin/bash
 # Turns the generator's threads bundle into the release zip.
 # Usage: W=<build dir> package.sh   (after build.sh and gen-sdk.sh wasm32-unknown-wasip1-threads)
-# The only change to the generator output: the Embedded Swift variant is removed. Upstream 6.4.2 builds no Embedded
+# The only change to the generator output: the Embedded Swift variant is removed. Upstream 6.4.4 builds no Embedded
 # stdlib for wasm32-unknown-wasip1-threads, so that variant failed with "could not find module 'Swift' for target
 # 'wasm32-unknown-wasip1-threads'".
 set -euo pipefail
 W=${W:?set W to the build directory}
-ID=swift-6.4.2-RELEASE_wasm-threads
+ID=swift-6.4.4-RELEASE_wasm-threads
 GEN=${GEN:-$W/src/swift-sdk-generator/Bundles/$ID.artifactbundle}   # where swift-sdk-generator writes it
 OUT=$W/dist/final
 rm -rf "$OUT"; mkdir -p "$OUT"

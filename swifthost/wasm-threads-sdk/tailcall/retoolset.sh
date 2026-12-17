@@ -6,7 +6,7 @@ set -euo pipefail
 PREV=${PREV:?set PREV to the previous release zip}
 OUT=${OUT:?set OUT to the output directory}
 ADD=${ADD:-1}
-ID=swift-6.4.2-RELEASE_wasm-threads-tailcall
+ID=swift-6.4.4-RELEASE_wasm-threads-tailcall
 STAGE=$OUT/final
 ZIP=$OUT/$ID.artifactbundle.zip
 rm -rf "$STAGE"; mkdir -p "$STAGE"
