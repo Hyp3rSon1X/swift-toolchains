@@ -216,22 +216,36 @@ thread's priority.
   (upstream's test with the 6.4.2 diagnostic), copied here as `test/wasi_threads_main_thread_isolation.swift`.
   `test/isolation.sh` is the SDK-level check.
 
-## Steps (macOS arm64, Xcode 27.2, cmake and ninja on PATH)
+## Changes in 6.4.4-1
+
+`swifthost-sdk-wasip1-threads-6.4.4-1` is `-8` moved to Swift 6.4.4:
+- swift and llvm-project are `swift-6.4.4-RELEASE` with the same picks and fixes as `-8` (see "Sources"); wasi-libc is
+  the same commit.
+- The modules are Swift 6.4.4 modules: compile against this SDK with a 6.4.4 compiler that has the tail-call picks,
+  such as SwiftHostCompiler `swifthost-6.4.4-1`. 6.4.2 compilers keep using the 6.4.2 SDKs.
+- It was built on Linux x86_64 instead of macOS. `toolset.json` and `info.json` are the same as in `-8` apart from the
+  version, and the file list differs only in two ways that come from the build host. The 16 clang headers `arm_*.h`
+  are missing (clang generates them only when LLVM's ARM target is built, and they cannot be used for wasm32), and each
+  stdlib module has an empty `.abi.json` stub next to it, as in swift.org's 6.4.4 wasm SDK.
+
+## Steps (macOS arm64 or Linux, as for the parent recipe)
 
 ```
 export W=<empty build directory>
 ../fetch-src.sh                                 # as for the plain threads SDK
 ./use-forks.sh                                  # swift, llvm-project and wasi-libc to the fork commits, applies build-system.patch
-../build.sh                                     # upstream build-script --build-wasi-stdlib (ends with "build-script exit 1": see below)
+../build.sh                                     # upstream build-script --build-wasi-stdlib (see below for how it ends)
 ../gen-sdk.sh wasm32-unknown-wasip1-threads
 ./package.sh                                    # writes $W/dist-tailcall/swift-6.4.4-RELEASE_wasm-threads-tailcall.artifactbundle.zip
 ```
 
-`../build.sh` ends with `build-script exit 1` at the swiftsyntax `swift run` step. That is expected once all WebAssembly
-products are built (the just-built toolchain has no `swift-run`).
+On macOS, `../build.sh` ends with `build-script exit 1` at the swiftsyntax `swift run` step. That is expected once all
+WebAssembly products are built (the just-built toolchain has no `swift-run`). On Linux it ends with `build-script exit 0`
+(there is no swiftsyntax step).
 
 If `$W` already holds a build of other sources: the standalone stdlib builds do not depend on the compiler binary.
-Delete `$W/build/wasm/wasithreadsstdlib-macosx-arm64` and `$W/build/wasm/wasiswiftsdk-macosx-arm64/*/wasm32-unknown-wasip1-threads`
+Delete `$W/build/wasm/wasithreadsstdlib-<host>` and `$W/build/wasm/wasiswiftsdk-<host>/*/wasm32-unknown-wasip1-threads`
+(`<host>` is `macosx-arm64`, `linux-x86_64` or `linux-aarch64`)
 before `../build.sh`, or nothing is recompiled with the new compiler. wasi-libc needs nothing deleted: its build
 recompiles the objects whose sources changed.
 
