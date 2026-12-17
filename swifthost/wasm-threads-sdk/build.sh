@@ -17,8 +17,9 @@ case $(uname -s) in
   Linux)
     # The new driver needs Foundation; on Linux build-script builds it early with the host toolchain instead
     # (the SDK bundle contains no driver). swift-syntax for the compiler comes from the in-tree CMake build.
+    # The compiler links libdispatch.so on Linux; --install-libdispatch puts it next to the installed stdlib.
     case $(uname -m) in x86_64) L=X86;; aarch64) L=AArch64;; *) echo "unsupported host $(uname -m)"; exit 2;; esac
-    HOST=(--llvm-targets-to-build="$L;WebAssembly");;
+    HOST=(--llvm-targets-to-build="$L;WebAssembly" --libdispatch --install-libdispatch);;
   *) echo "unsupported host $(uname -s)"; exit 2;;
 esac
 S=$(date +%s)
