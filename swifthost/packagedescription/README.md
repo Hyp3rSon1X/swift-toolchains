@@ -16,7 +16,7 @@ flag, which the SDK's toolset sets.
 | Sources | SwiftPM `swift-6.4.4-RELEASE` plus `swiftpm-wasi-foundation-essentials.patch` | SwiftPM `swift-6.4.4-RELEASE`, unpatched |
 | Imports | `FoundationEssentials` and `WASILibc` (implementation-only) | `Foundation` (implementation-only) |
 | ICU, FoundationInternationalization, CoreFoundation | not linked | linked |
-| `Package.swift` that imports only `PackageDescription` | 18 MB module, 94 MiB peak RSS in WAMR | 61 MB module, 193 MiB peak RSS |
+| `Package.swift` that imports only `PackageDescription` | 18 MB module, 91 MiB peak RSS in WAMR | 61 MB module, 190 MiB peak RSS |
 
 Use `essentials` unless a manifest imports `Foundation` itself and you want the libraries to share one Foundation; then
 either variant works, and the manifest pulls Foundation in on its own account.
