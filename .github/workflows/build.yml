@@ -127,6 +127,9 @@ jobs:
       - name: Test libdispatch (SC-0014 signal source after SIG_IGN)
         if: env.LIBDISPATCH_REF != ''
         run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0014-libdispatch-signal-ign/run.sh /w/out | tee test-libdispatch-signal.log
+      - name: Test libdispatch (SC-0061 signal source for an unblocked signal)
+        if: env.LIBDISPATCH_REF != ''
+        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0061-libdispatch-signal-unblocked/run.sh /w/out | tee test-libdispatch-signal-unblocked.log
       - uses: actions/checkout@v7
         if: env.FOUNDATION_REF != ''
         with:
