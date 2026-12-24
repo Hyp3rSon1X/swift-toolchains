@@ -96,6 +96,17 @@ install_module CompilerPluginSupport "$TC/usr/lib/swift/pm/ManifestAPI"
 cp "$B/libPackagePlugin.dylib" "$TC/usr/lib/swift/pm/PluginAPI/"
 install_module PackagePlugin "$TC/usr/lib/swift/pm/PluginAPI"
 
+# SC-0066: with the swiftbuild build system a Swift 6.4 driver records the deployment target as the SDK version of what it
+# links. swiftpm-testing-helper is the main program of every `swift test`, so AppKit and SwiftUI would treat all tests as
+# built with that old SDK. Record the SDK really used (minos stays). Runs before the ad hoc signing below.
+SDKV=$(xcrun --sdk macosx --show-sdk-version)
+for f in "$TC/usr/bin/swift-package" "$TC/usr/bin/swiftpm-testing-helper"; do
+  minos=$(vtool -show-build "$f" | awk '$1=="minos"{print $2; exit}')
+  vtool -set-build-version macos "$minos" "$SDKV" -replace -output "$f.tmp" "$f" 2>/dev/null
+  chmod 755 "$f.tmp"; mv "$f.tmp" "$f"
+  [ "$(vtool -show-build "$f" | awk '$1=="sdk"{print $2; exit}')" = "$SDKV" ] || { echo "wrong SDK version in $f"; exit 1; }
+done
+
 # Drop machine-specific rpaths (the Metal cryptex path); keep /usr/lib/swift, @loader_path and the Xcode stdlib path.
 for f in "$TC/usr/bin/swift-package" "$TC/usr/bin/swiftpm-testing-helper" "$TC"/usr/lib/swift/pm/*/lib*.dylib; do
   for rp in $(otool -l "$f" | awk '/LC_RPATH/{r=1} r&&/path /{print $2; r=0}' | grep -E "MetalToolchain|^/Users/|/Volumes/|/private/" || true); do
