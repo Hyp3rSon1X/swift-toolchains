@@ -37,8 +37,13 @@ for b in shared static; do for m in handler close delegate; do
 done; done
 one "stock shared curl-system" /tmp/t-shared "" handler 20
 
-cp "$overlay/usr/lib/swift/linux/libFoundationNetworking.so" /usr/lib/swift/linux/ || exit 1
-cp "$overlay/usr/lib/swift_static/linux/libFoundationNetworking.a" /usr/lib/swift_static/linux/ || exit 1
+# libdispatch too, when the release patches it: with the stock one a request can get stuck until its timeout, or the process
+# crashes (SC-0001, the server closes the connection), in about 1 of 1000 parallel runs. That is not what this test checks.
+for l in libFoundationNetworking libdispatch; do
+  [ "$l" = libdispatch ] && [ ! -e "$overlay/usr/lib/swift/linux/$l.so" ] && { echo "NOTE: stock libdispatch"; continue; }
+  cp "$overlay/usr/lib/swift/linux/$l.so" /usr/lib/swift/linux/ || exit 1
+  cp "$overlay/usr/lib/swift_static/linux/$l.a" /usr/lib/swift_static/linux/ || exit 1
+done
 swiftc -O -static-stdlib "$here/main.swift" -o /tmp/t-static 2>/tmp/link.log || { cat /tmp/link.log; exit 1; }
 patched_runs=0; patched_fail=0
 for b in shared static; do for l in "$C/lib" ""; do for m in handler close delegate parallel cancel; do for i in 1 2 3; do
