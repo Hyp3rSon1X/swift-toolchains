@@ -37,5 +37,7 @@ for tag in official patched; do
   build "$tag" "$id" SC-0002-foundation-process sc0002
   # SC-0057 (libFoundationEssentials.a) only when the release rebuilds it (KEEP_FOUNDATION_ESSENTIALS=1).
   [ "${KEEP_FOUNDATION_ESSENTIALS:-}" != 1 ] || build "$tag" "$id" SC-0057-foundation-zero-size-read sc0057
+  # SC-0070 (libFoundationNetworking.a) only when the release rebuilds it (KEEP_FOUNDATION_NETWORKING=1).
+  [ "${KEEP_FOUNDATION_NETWORKING:-}" != 1 ] || build "$tag" "$id" SC-0070-urlsession-multihandle sc0070
 done
 ls -la "$OUT"

@@ -12,6 +12,8 @@
 # sibling Foundation archives are unchanged by the fixes and stay the official ones.
 # KEEP_FOUNDATION_ESSENTIALS=1 (the manifest sets SWIFT_FOUNDATION_REF: <deps-dir>/swift-foundation is a patched fork,
 # SC-0057) also produces libFoundationEssentials.a under the same symbol check. Unset: behaviour is unchanged.
+# KEEP_FOUNDATION_NETWORKING=1 (manifest; SC-0070) also produces libFoundationNetworking.a; there only symbols naming the
+# internal class URLSession._MultiHandle may differ from the official archive.
 set -euo pipefail
 ARCH="$1"; SDKDIR="$(cd "$2" && pwd)"; DSRC="$3"; FSRC="$4"; DEPS="$5"; OUT="$6"
 export DEBIAN_FRONTEND=noninteractive
@@ -34,6 +36,12 @@ if [ "${KEEP_FOUNDATION_ESSENTIALS:-}" = 1 ]; then
   keep_fe=1
   [ -f "$STATIC/linux-static/libFoundationEssentials.a" ] || { echo "::error::missing $STATIC/linux-static/libFoundationEssentials.a"; exit 1; }
   cp -a "$STATIC/linux-static/libFoundationEssentials.a" "$SDK/official-libFoundationEssentials.a"
+fi
+keep_fn=0
+if [ "${KEEP_FOUNDATION_NETWORKING:-}" = 1 ]; then
+  keep_fn=1
+  [ -f "$STATIC/linux-static/libFoundationNetworking.a" ] || { echo "::error::missing $STATIC/linux-static/libFoundationNetworking.a"; exit 1; }
+  cp -a "$STATIC/linux-static/libFoundationNetworking.a" "$SDK/official-libFoundationNetworking.a"
 fi
 
 # The shipped SDK already contains what libdispatch and Foundation install (headers, module maps, modules,
@@ -85,7 +93,7 @@ cmake -G Ninja -S "$FSRC" -B "$B/foundation" -DCMAKE_TOOLCHAIN_FILE=/tmp/toolcha
       -D_SwiftCollections_SourceDIR="$DEPS/swift-collections" \
       -DSwiftFoundation_MACRO=/usr/lib/swift/host/plugins/libFoundationMacros.so \
       -DCMAKE_Swift_COMPILER_WORKS=YES -Ddispatch_DIR="$B/dispatch/cmake/modules" >/dev/null
-targets=(Foundation); [ "$keep_fe" != 1 ] || targets+=(FoundationEssentials)
+targets=(Foundation); [ "$keep_fe" != 1 ] || targets+=(FoundationEssentials); [ "$keep_fn" != 1 ] || targets+=(FoundationNetworking)
 cmake --build "$B/foundation" --target "${targets[@]}" --parallel "$(nproc)"
 
 da=$(find "$B/dispatch" -name libdispatch.a -type f | head -1)
@@ -98,6 +106,11 @@ if [ "$keep_fe" = 1 ]; then
   [ -n "$fea" ] || { echo "::error::build produced no libFoundationEssentials.a"; exit 1; }
   pairs+=("libFoundationEssentials.a:$SDK/official-libFoundationEssentials.a:$fea")
 fi
+if [ "$keep_fn" = 1 ]; then
+  fna=$(find "$B/foundation" -name libFoundationNetworking.a -type f | head -1)
+  [ -n "$fna" ] || { echo "::error::build produced no libFoundationNetworking.a"; exit 1; }
+  pairs+=("libFoundationNetworking.a:$SDK/official-libFoundationNetworking.a:$fna")
+fi
 
 mkdir -p "$OUT/$ARCH" "$OUT/checks"
 syms() { nm -g --defined-only "$@" 2>/dev/null | awk 'NF>=3 && $2 ~ /^[TDBRWVuvi]$/ {print $2, $3}' | sort -u; }
@@ -106,14 +119,15 @@ for pair in "${pairs[@]}"; do
   IFS=: read -r name off new <<<"$pair"
   syms "$off" > "$OUT/checks/$ARCH-$name-official.txt"
   syms "$new" > "$OUT/checks/$ARCH-$name-built.txt"
-  if ! diff -u "$OUT/checks/$ARCH-$name-official.txt" "$OUT/checks/$ARCH-$name-built.txt"; then
+  allow='^$'; [ "$name" != libFoundationNetworking.a ] || allow=_MultiHandle   # the class SC-0070 splits in two
+  if ! diff -u <(grep -v "$allow" "$OUT/checks/$ARCH-$name-official.txt") <(grep -v "$allow" "$OUT/checks/$ARCH-$name-built.txt"); then
     echo "::error::$ARCH $name global symbol set differs from the official bundle"; fail=1
   fi
   install -m 0644 "$new" "$OUT/$ARCH/$name"
 done
 [ "$fail" = 0 ] || exit 1
 {
-  echo "component: static-sdk $TRIPLE (libdispatch.a, libFoundation.a$([ "$keep_fe" != 1 ] || echo ", libFoundationEssentials.a"))"
+  echo "component: static-sdk $TRIPLE (libdispatch.a, libFoundation.a$([ "$keep_fe" != 1 ] || echo ", libFoundationEssentials.a")$([ "$keep_fn" != 1 ] || echo ", libFoundationNetworking.a"))"
   echo "libdispatch source: $(git -c safe.directory="*" -C "$DSRC" rev-parse HEAD 2>/dev/null || echo unknown)"
   echo "foundation source: $(git -c safe.directory="*" -C "$FSRC" rev-parse HEAD 2>/dev/null || echo unknown)"
   for d in swift-foundation swift-foundation-icu swift-collections; do echo "dep $d: $(git -c safe.directory="*" -C "$DEPS/$d" rev-parse HEAD 2>/dev/null || echo unknown)"; done
@@ -121,6 +135,7 @@ done
   echo "libdispatch.a symbols: $(wc -l < "$OUT/checks/$ARCH-libdispatch.a-built.txt") (identical to official)"
   echo "libFoundation.a symbols: $(wc -l < "$OUT/checks/$ARCH-libFoundation.a-built.txt") (identical to official)"
   [ "$keep_fe" != 1 ] || echo "libFoundationEssentials.a symbols: $(wc -l < "$OUT/checks/$ARCH-libFoundationEssentials.a-built.txt") (identical to official)"
-  (cd "$OUT/$ARCH" && sha256sum libdispatch.a libFoundation.a $([ "$keep_fe" != 1 ] || echo libFoundationEssentials.a))
+  [ "$keep_fn" != 1 ] || echo "libFoundationNetworking.a symbols: $(wc -l < "$OUT/checks/$ARCH-libFoundationNetworking.a-built.txt") (identical to official except URLSession._MultiHandle)"
+  (cd "$OUT/$ARCH" && sha256sum libdispatch.a libFoundation.a $([ "$keep_fe" != 1 ] || echo libFoundationEssentials.a) $([ "$keep_fn" != 1 ] || echo libFoundationNetworking.a))
 } > "$OUT/MANIFEST-static-sdk-$ARCH.txt"
 cat "$OUT/MANIFEST-static-sdk-$ARCH.txt"

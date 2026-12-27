@@ -35,5 +35,24 @@ elif [ -x "$D/sc0057-patched" ]; then
   grep '^maps' /tmp/out.txt | sed 's/^/sc0057 patched /'
   if [ "$rc" = 0 ] && [ "$(tail -1 /tmp/out.txt)" = OK ]; then pat57=0; else pat57=1; fi
 fi
-echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3 sc0057_patched_failures=$pat57"
-[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ] && [ "$pat57" != 1 ]
+# SC-0070: the SDK contains libcurl 8.15, so releasing a URLSession after an HTTPS request aborts with the official SDK
+# (it must crash in at least one mode, otherwise the test proves nothing and fails) and must work with the patched one.
+off70="n/a"; pat70="n/a"
+if [ "${KEEP_FOUNDATION_NETWORKING:-}" = 1 ] || [ -x "$D/sc0070-patched" ]; then
+  off70=0; pat70=0
+  if [ ! -x "$D/sc0070-patched" ] || [ ! -x "$D/sc0070-official" ]; then echo "sc0070 binaries missing although libFoundationNetworking.a is rebuilt"; pat70=1
+  elif ! { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssl python3 ca-certificates >/dev/null; } || ! "$(dirname "$0")/../SC-0070-urlsession-multihandle/start-server.sh"; then echo "sc0070: no test server"; pat70=1
+  else
+    for m in handler close delegate; do
+      timeout 90 "$D/sc0070-official" $m https://127.0.0.1:8443 20 > /tmp/out.txt 2>&1; rc=$?
+      echo "sc0070 official $m: exit $rc $(tail -1 /tmp/out.txt | cut -c1-160)"; [ "$rc" -lt 128 ] || off70=$((off70+1))
+    done
+    for m in handler close delegate parallel cancel; do for i in 1 2 3; do
+      timeout 90 "$D/sc0070-patched" $m https://127.0.0.1:8443 20 > /tmp/out.txt 2>&1; rc=$?
+      echo "sc0070 patched $m run $i: exit $rc $(tail -1 /tmp/out.txt | cut -c1-160)"; [ "$rc" = 0 ] || pat70=$((pat70+1))
+    done; done
+    [ "$off70" -gt 0 ] || { echo "sc0070: the official SDK did not crash, the test proves nothing"; pat70=$((pat70+1)); }
+  fi
+fi
+echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3 sc0057_patched_failures=$pat57 sc0070_official_crashes=$off70 sc0070_patched_failures=$pat70"
+[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ] && [ "$pat57" != 1 ] && { [ "$pat70" = 0 ] || [ "$pat70" = n/a ]; }

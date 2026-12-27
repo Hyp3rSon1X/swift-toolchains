@@ -12,6 +12,9 @@
 # KEEP_FOUNDATION_ESSENTIALS=1 (the manifest sets SWIFT_FOUNDATION_REF, i.e. <deps-dir>/swift-foundation is a patched fork,
 # SC-0057) additionally keeps libFoundationEssentials.so / libFoundationEssentials.a, built from that swift-foundation
 # tree, under the same checks (symbols, SONAME, NEEDED equal to the image's). Unset: behaviour is unchanged.
+# KEEP_FOUNDATION_NETWORKING=1 (set in the manifest: the corelibs-foundation fork patches Sources/FoundationNetworking, SC-0070)
+# additionally keeps libFoundationNetworking.so / libFoundationNetworking.a. Same checks, except that symbols naming the internal
+# class URLSession._MultiHandle may differ (the fix splits it in two); every other symbol must equal the image's.
 set -euo pipefail
 SRC="$1"; DEPS="$2"; OUT="$3"
 export DEBIAN_FRONTEND=noninteractive
@@ -29,6 +32,7 @@ cmake -S "$SRC" -B /tmp/b-shared "${common[@]}" -DBUILD_SHARED_LIBS=YES \
       -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN' >/dev/null
 # FoundationEssentials is a dependency of Foundation, but is named so the libraries to keep are built explicitly.
 targets=(Foundation); [ "${KEEP_FOUNDATION_ESSENTIALS:-}" != 1 ] || targets+=(FoundationEssentials)
+[ "${KEEP_FOUNDATION_NETWORKING:-}" != 1 ] || targets+=(FoundationNetworking)
 cmake --build /tmp/b-shared --target "${targets[@]}" --parallel "$(nproc)"
 cmake -S "$SRC" -B /tmp/b-static "${common[@]}" -DBUILD_SHARED_LIBS=NO >/dev/null
 cmake --build /tmp/b-static --target "${targets[@]}" --parallel "$(nproc)"
@@ -48,6 +52,16 @@ if [ "${KEEP_FOUNDATION_ESSENTIALS:-}" = 1 ]; then
   fe_stock_a=/usr/lib/swift_static/linux/libFoundationEssentials.a
 fi
 
+keep_fn=0
+if [ "${KEEP_FOUNDATION_NETWORKING:-}" = 1 ]; then
+  keep_fn=1
+  fn_so=$(find /tmp/b-shared -name libFoundationNetworking.so -type f | head -1)
+  fn_a=$(find /tmp/b-static -name libFoundationNetworking.a -type f | head -1)
+  [ -n "$fn_so" ] && [ -n "$fn_a" ] || { echo "::error::build produced no libFoundationNetworking (so='$fn_so' a='$fn_a')"; exit 1; }
+  fn_stock_so=/usr/lib/swift/linux/libFoundationNetworking.so
+  fn_stock_a=/usr/lib/swift_static/linux/libFoundationNetworking.a
+fi
+
 mkdir -p "$OUT/usr/lib/swift/linux" "$OUT/usr/lib/swift_static/linux" "$OUT/checks"
 syms() { nm "$@" 2>/dev/null | awk 'NF>=3 && $2 ~ /^[TDBRWV]$/ {print $3}' | LC_ALL=C sort -u; }
 syms -D --defined-only "$stock_so" > "$OUT/checks/foundation-shared-stock.txt"
@@ -59,6 +73,12 @@ if [ "$keep_fe" = 1 ]; then
   syms -D --defined-only "$fe_so"       > "$OUT/checks/foundationessentials-shared-built.txt"
   syms -g --defined-only "$fe_stock_a"  > "$OUT/checks/foundationessentials-static-stock.txt"
   syms -g --defined-only "$fe_a"        > "$OUT/checks/foundationessentials-static-built.txt"
+fi
+if [ "$keep_fn" = 1 ]; then
+  syms -D --defined-only "$fn_stock_so" > "$OUT/checks/foundationnetworking-shared-stock.txt"
+  syms -D --defined-only "$fn_so"       > "$OUT/checks/foundationnetworking-shared-built.txt"
+  syms -g --defined-only "$fn_stock_a"  > "$OUT/checks/foundationnetworking-static-stock.txt"
+  syms -g --defined-only "$fn_a"        > "$OUT/checks/foundationnetworking-static-built.txt"
 fi
 soname() { readelf -d "$1" | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p'; }
 needed() { readelf -d "$1" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort; }
@@ -101,6 +121,22 @@ if [ "$keep_fe" = 1 ]; then
   if [ "$(soname "$fe_stock_so")" != "$(soname "$fe_so")" ]; then echo "::error::libFoundationEssentials SONAME differs"; fail=1; fi
   if ! diff <(needed "$fe_stock_so") <(needed "$fe_so"); then echo "::error::libFoundationEssentials NEEDED set differs"; fail=1; fi
 fi
+if [ "$keep_fn" = 1 ]; then
+  for k in shared static; do
+    s="$OUT/checks/foundationnetworking-$k-stock.txt"; b="$OUT/checks/foundationnetworking-$k-built.txt"
+    [ -s "$s" ] && [ -s "$b" ] || { echo "::error::libFoundationNetworking $k: empty symbol list"; fail=1; }
+    if ! diff -u <(grep -v _MultiHandle "$s") <(grep -v _MultiHandle "$b"); then echo "::error::libFoundationNetworking $k symbol set differs outside URLSession._MultiHandle"; fail=1; fi
+    echo "libFoundationNetworking $k: $(LC_ALL=C comm -23 "$s" "$b" | wc -l) _MultiHandle symbols gone, $(LC_ALL=C comm -13 "$s" "$b" | wc -l) new, all others identical to stock" | tee "$OUT/checks/foundationnetworking-$k-diff.txt"
+  done
+  # No other library of the image may refer to the class whose symbols changed.
+  for f in /usr/lib/swift_static/linux/*.a /usr/lib/swift/linux/*.so "$a" "$so"; do
+    case "$f" in */libFoundationNetworking.*) continue ;; esac
+    nm -u "$f" > /tmp/nm-u.txt 2>/dev/null || { echo "::error::nm -u failed on $f"; fail=1; }
+    if grep _MultiHandle /tmp/nm-u.txt; then echo "::error::$f refers to URLSession._MultiHandle"; fail=1; fi
+  done
+  if [ "$(soname "$fn_stock_so")" != "$(soname "$fn_so")" ]; then echo "::error::libFoundationNetworking SONAME differs"; fail=1; fi
+  if ! diff <(needed "$fn_stock_so") <(needed "$fn_so"); then echo "::error::libFoundationNetworking NEEDED set differs"; fail=1; fi
+fi
 [ "$fail" = 0 ] || exit 1
 
 install -m 0755 "$so" "$OUT/usr/lib/swift/linux/libFoundation.so"
@@ -109,12 +145,17 @@ if [ "$keep_fe" = 1 ]; then
   install -m 0755 "$fe_so" "$OUT/usr/lib/swift/linux/libFoundationEssentials.so"
   install -m 0644 "$fe_a"  "$OUT/usr/lib/swift_static/linux/libFoundationEssentials.a"
 fi
+if [ "$keep_fn" = 1 ]; then
+  install -m 0755 "$fn_so" "$OUT/usr/lib/swift/linux/libFoundationNetworking.so"
+  install -m 0644 "$fn_a"  "$OUT/usr/lib/swift_static/linux/libFoundationNetworking.a"
+fi
 {
   if [ "$keep_fe" = 1 ]; then
     echo "component: foundation (swift-corelibs-foundation: libFoundation.so, libFoundation.a; swift-foundation: libFoundationEssentials.so, libFoundationEssentials.a)"
   else
     echo "component: foundation (swift-corelibs-foundation: libFoundation.so, libFoundation.a)"
   fi
+  [ "$keep_fn" != 1 ] || echo "also: libFoundationNetworking.so, libFoundationNetworking.a (same source tree)"
   echo "source: $(git -c safe.directory="*" -C "$SRC" rev-parse HEAD 2>/dev/null || echo unknown)"
   for d in swift-foundation swift-foundation-icu swift-collections; do echo "dep $d: $(git -c safe.directory="*" -C "$DEPS/$d" rev-parse HEAD 2>/dev/null || echo unknown)"; done
   echo "arch: $(uname -m)"
@@ -125,7 +166,9 @@ fi
     echo "essentials shared symbols: $(wc -l < "$OUT/checks/foundationessentials-shared-built.txt") (identical to stock)"
     echo "essentials static symbols: $(wc -l < "$OUT/checks/foundationessentials-static-built.txt") (stock minus $(wc -l < "$OUT/checks/essentials-static-missing.txt") allowlisted internal specializations)"
   fi
+  [ "$keep_fn" != 1 ] || cat "$OUT"/checks/foundationnetworking-{shared,static}-diff.txt
   (cd "$OUT" && sha256sum usr/lib/swift/linux/libFoundation.so usr/lib/swift_static/linux/libFoundation.a)
   [ "$keep_fe" != 1 ] || (cd "$OUT" && sha256sum usr/lib/swift/linux/libFoundationEssentials.so usr/lib/swift_static/linux/libFoundationEssentials.a)
+  [ "$keep_fn" != 1 ] || (cd "$OUT" && sha256sum usr/lib/swift/linux/libFoundationNetworking.so usr/lib/swift_static/linux/libFoundationNetworking.a)
 } > "$OUT/MANIFEST-foundation.txt"
 cat "$OUT/MANIFEST-foundation.txt"
