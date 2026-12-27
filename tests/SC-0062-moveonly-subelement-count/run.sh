@@ -4,6 +4,7 @@
 # compile time grew with the square of the field count. Fix: backport of swiftlang/swift#92103 (in 6.5, not in 6.4).
 # Generates a struct with 3 x 96 fields and one getter-like method with 6 branches, then compares the time to emit SIL
 # (best of 3) and the SIL itself: the patched compiler must need less than half the time and produce the same SIL.
+# (-module-name: without it the module is named after the output file, and the SIL differs in every symbol.)
 # STOCK_ONLY=1 skips the swap.
 set -uo pipefail
 overlay="${1:-}"; FE=/usr/bin/swift-frontend; N=${SC0062_N:-96}
@@ -25,7 +26,7 @@ best() { # <label>: best time of three in ms, SIL in <label>.sil
   local b=999999 s e t
   for _ in 1 2 3; do
     s=$(now)
-    timeout 120 swiftc -Onone -emit-sil big.swift -o "$1.sil" >"$1.log" 2>&1 || { echo "$1: compile failed" >&2; head -5 "$1.log" >&2; echo 999999; return; }
+    timeout 120 swiftc -module-name big -Onone -emit-sil big.swift -o "$1.sil" >"$1.log" 2>&1 || { echo "$1: compile failed" >&2; head -5 "$1.log" >&2; echo 999999; return; }
     e=$(now); t=$((e-s)); [ "$t" -lt "$b" ] && b=$t
   done; echo "$b"
 }
@@ -34,5 +35,6 @@ if [ "${STOCK_ONLY:-0}" = 1 ]; then echo "SUMMARY stock_ms=$st patched=skipped";
 install -m 0755 "$overlay/usr/bin/swift-frontend" "$FE"
 pt=$(best patched); echo "patched: ${pt} ms"
 same=no; cmp -s stock.sil patched.sil && same=yes
+[ "$same" = yes ] || diff stock.sil patched.sil | head -10 | cut -c1-300
 echo "SUMMARY stock_ms=$st patched_ms=$pt same_sil=$same"
 [ "$same" = yes ] && [ $((pt*2)) -lt "$st" ]
