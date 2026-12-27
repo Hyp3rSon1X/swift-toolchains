@@ -494,10 +494,13 @@ jobs:
       - name: Test the swapped frontend (SC-0062 compile time of large ~Copyable structs; swiftlang/swift#92103)
         if: contains(env.FIXES, 'SC-0062')
         run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0062-moveonly-subelement-count/run.sh /w/compiler | tee test-moveonly-subelement-count.log
+      - name: Test the swapped frontend (SC-0063 no output-path hash in Wasm objects; swiftlang/swift#94880)
+        if: contains(env.FIXES, 'SC-0063')
+        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0063-wasm-module-hash/run.sh /w/compiler | tee test-wasm-module-hash.log
       - name: Summary
         if: always()
         run: |
-          { echo "### compiler ${{ matrix.arch }}"; echo '```'; cat compiler/MANIFEST-*.txt 2>/dev/null; grep -hE '^(stock|patched|swift build|SUMMARY)' test-compiler.log test-isolation.log test-typed-throws.log test-coercion-lifetime.log test-typed-throws-opaque.log test-isolation-region.log test-optional-chain-await.log test-tsan-noncopyable-let.log test-moveonly-dead-end.log test-coercion-alignment.log test-span-throwing-result.log test-noncopyable-borrowed-capture.log test-skipped-local-function-effects.log test-simplifycfg-swifterror-sink.log test-closure-discriminators.log test-moveonly-subelement-count.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### compiler ${{ matrix.arch }}"; echo '```'; cat compiler/MANIFEST-*.txt 2>/dev/null; grep -hE '^(stock|patched|swift build|SUMMARY)' test-compiler.log test-isolation.log test-typed-throws.log test-coercion-lifetime.log test-typed-throws-opaque.log test-isolation-region.log test-optional-chain-await.log test-tsan-noncopyable-let.log test-moveonly-dead-end.log test-coercion-alignment.log test-span-throwing-result.log test-noncopyable-borrowed-capture.log test-skipped-local-function-effects.log test-simplifycfg-swifterror-sink.log test-closure-discriminators.log test-moveonly-subelement-count.log test-wasm-module-hash.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   # SwiftPM overlay (SC-0024): usr/bin/swift-package rebuilt from the patched SwiftPM fork the way the official Linux
   # toolchain builds it (recipe from SwixForge's swix/6.4.0 branch), compared with the image's own SwiftPM (NEEDED/RUNPATH,
