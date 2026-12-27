@@ -45,7 +45,7 @@ print(' '.join(shlex.quote(a) for a in args[:-1] + over + [args[-1]]))
 EOF
 chmod +x "$D/configure.sh"
 (cd "$D" && nice -n 10 ./configure.sh > configure.log 2>&1) || { tail -20 "$D/configure.log"; exit 1; }
-(cd "$D" && nice -n 10 ninja -j6 swiftCompatibilitySpan-macosx > build.log 2>&1) || { tail -20 "$D/build.log"; exit 1; }
+(cd "$D" && nice -n 10 ninja -j "${BUILD_SLOT_JOBS:-4}" swiftCompatibilitySpan-macosx > build.log 2>&1) || { tail -20 "$D/build.log"; exit 1; }
 L="$D/lib/swift-6.2/macosx"
 for a in arm64 x86_64; do
   v=$(otool -l -arch "$a" "$L/libswiftCompatibilitySpan.dylib" | awk '/LC_ID_DYLIB/{f=1} f&&/current version/{print $3; exit}')

@@ -19,7 +19,7 @@
 #            swift-syntax
 #   BUILD    build root (default ./build); a slice needs about 1 GB
 #   NATIVE   directory with host llvm-tblgen and clang-tblgen (default $BUILD/native/bin)
-#   JOBS     parallel jobs (default: all cores)
+#   JOBS     parallel jobs (default: $BUILD_SLOT_JOBS, else all cores)
 #   VERSION  version label compiled into the compiler and returned by swifthost_version()
 #            (default swifthost-6.4.4-1, whatever id package gets); set it to the release id
 #   SOURCEKIT 1: also build the in-process sourcekitd (the C API of sourcekitd.h, no XPC service)
@@ -30,7 +30,7 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 SRC=$(mkdir -p "${SRC:-src}" && cd "${SRC:-src}" && pwd)
 BUILD=$(mkdir -p "${BUILD:-build}" && cd "${BUILD:-build}" && pwd)
 NATIVE=${NATIVE:-$BUILD/native/bin}
-JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
+JOBS=${JOBS:-${BUILD_SLOT_JOBS:-$(sysctl -n hw.ncpu)}}
 VERSION=${VERSION:-swifthost-6.4.4-1}
 SOURCEKIT=${SOURCEKIT:-0}
 CC=$(xcrun -f clang)
