@@ -7,7 +7,7 @@ set -uo pipefail
 overlay="$1"; repo="$2"; ref="$3"; mode="$4"
 FE=/usr/bin/swift-frontend
 cp "$FE" /tmp/stock-frontend
-(apt-get update -qq && apt-get install -y -qq libsqlite3-dev libncurses-dev) >/tmp/apt.log 2>&1 || { tail -5 /tmp/apt.log; exit 1; }
+(apt-get update -qq && apt-get install -y -qq libsqlite3-dev libncurses-dev zip) >/tmp/apt.log 2>&1 || { tail -5 /tmp/apt.log; exit 1; }
 git -c advice.detachedHead=false clone -q --depth 1 --branch "$ref" "https://github.com/$repo" /tmp/src || exit 1
 cd /tmp/src || exit 1
 echo "package: $repo $ref $(git rev-parse HEAD)"
@@ -22,6 +22,7 @@ step() { # <label> <name>: runs one step, log in /tmp/<label>-<name>.log
   echo "$1 $2: exit $r, $((SECONDS-s)) s"
   return $r
 }
+errors() { grep -nE "error:|multiple definitions|Stack dump|recorded an issue|failed after" "/tmp/$1-$2.log" | grep -vE "Test case passing" | cut -c1-400 | sed "s/^/$1 $2 log: /" | head -20; }
 use() { install -m 0755 "$1" "$FE"; rm -rf .build; echo "frontend: $(sha256sum "$FE" | cut -c1-16)"; }
 
 steps=(debug); [ "$mode" = test ] && steps+=(test); steps+=(release)
@@ -29,13 +30,13 @@ use "$overlay/usr/bin/swift-frontend"
 failed=()
 for s in "${steps[@]}"; do
   step patched "$s" && continue
-  failed+=("$s"); grep -nE "error:|multiple definitions|Stack dump|recorded an issue|failed after" "/tmp/patched-$s.log" | head -20; tail -15 "/tmp/patched-$s.log"
+  failed+=("$s"); errors patched "$s"; tail -15 "/tmp/patched-$s.log"
 done
 if [ ${#failed[@]} = 0 ]; then echo "SUMMARY $repo $ref: patched passes ${steps[*]}"; exit 0; fi
 
 use /tmp/stock-frontend; new=()
 for s in "${steps[@]}"; do
-  step stock "$s" && case " ${failed[*]} " in *" $s "*) new+=("$s");; esac
+  if step stock "$s"; then case " ${failed[*]} " in *" $s "*) new+=("$s");; esac; else errors stock "$s"; fi
 done
 echo "SUMMARY $repo $ref: patched fails ${failed[*]}; new with the patched compiler: ${new[*]:-none}"
 [ ${#new[@]} = 0 ]
