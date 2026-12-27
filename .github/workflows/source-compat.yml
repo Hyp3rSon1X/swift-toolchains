@@ -1,0 +1,58 @@
+name: source-compat
+
+# Builds (and tests) larger public Swift packages with the patched compiler of a build run, before it is released.
+# A failure counts only when the official compiler passes the same step. Uploads nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "build run whose compiler-x86_64 artifact is used (kept 3 days)"
+        required: true
+      base:
+        description: "official image"
+        default: "swift:6.4.4-noble"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: source-compat-${{ inputs.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { repo: apple/swift-nio,                 ref: 2.106.1,             mode: test }
+          - { repo: apple/swift-async-algorithms,    ref: 1.1.7,               mode: test }
+          - { repo: apple/swift-collections,         ref: 1.7.8,               mode: build }
+          - { repo: swiftlang/swift-testing,         ref: swift-6.4.4-RELEASE, mode: test }
+          - { repo: swiftlang/swift-foundation,      ref: swift-6.4.4-RELEASE, mode: test }
+          - { repo: swiftlang/swift-syntax,          ref: swift-6.4.4-RELEASE, mode: test }
+          - { repo: swiftlang/swift-package-manager, ref: swift-6.4.4-RELEASE, mode: build }
+    name: ${{ matrix.repo }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: compiler-x86_64
+          path: compiler
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Build and test
+        env:
+          BASE: ${{ inputs.base }}
+        run: docker run --rm -v "$PWD:/w" "$BASE" bash /w/scripts/source-compat.sh /w/compiler "${{ matrix.repo }}" "${{ matrix.ref }}" "${{ matrix.mode }}" | tee compat.log
+      - name: Summary
+        if: always()
+        run: |
+          { echo "### ${{ matrix.repo }} ${{ matrix.ref }}"; echo '```'; grep -E '^(package|frontend|patched|stock|SUMMARY)' compat.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
