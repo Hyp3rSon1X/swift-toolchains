@@ -26,6 +26,7 @@ LD_LIBRARY_PATH=$C/lib ldd /tmp/t-static 2>/dev/null | grep libcurl
 one() {
   LD_LIBRARY_PATH="$3" timeout 90 "$2" "$4" https://127.0.0.1:8443 "$5" > /tmp/one.txt 2>&1; rc=$?
   echo "$1 $4: exit $rc $(grep -v 'no version information' /tmp/one.txt | tail -1 | cut -c1-160)"
+  [ "$rc" = 0 ] || grep -aE "request failed|unexpected result|never completed|Fatal|deallocated" /tmp/one.txt | sort | uniq -c | head -5 | cut -c1-400
   case "$(cat /tmp/one.txt)" in *"not found (required by"*) echo "::error::the binary did not start"; exit 1 ;; esac
   [ "$rc" = 0 ]
 }
