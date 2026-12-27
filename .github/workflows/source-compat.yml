@@ -11,9 +11,6 @@ on:
       base:
         description: "official image"
         default: "swift:6.4.4-noble"
-      only:
-        description: "check only this package (e.g. apple/swift-nio)"
-        default: ""
 
 permissions:
   contents: read
@@ -52,11 +49,10 @@ jobs:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
       - name: Build and test
-        if: inputs.only == '' || inputs.only == matrix.repo
         env:
           BASE: ${{ inputs.base }}
         run: docker run --rm -v "$PWD:/w" "$BASE" bash /w/scripts/source-compat.sh /w/compiler "${{ matrix.repo }}" "${{ matrix.ref }}" "${{ matrix.mode }}" | tee compat.log
       - name: Summary
-        if: always() && (inputs.only == '' || inputs.only == matrix.repo)
+        if: always()
         run: |
           { echo "### ${{ matrix.repo }} ${{ matrix.ref }}"; echo '```'; grep -E '^(package|frontend|patched|stock|SUMMARY)' compat.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
