@@ -284,7 +284,7 @@ jobs:
         run: |
           set -euo pipefail
           sf_src="${SWIFT_FOUNDATION_TAG}"; [ -z "${SWIFT_FOUNDATION_REF:-}" ] || sf_src="${SWIFT_FOUNDATION_REPO}@${SWIFT_FOUNDATION_REF}"
-          docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/assemble.sh /w/official.tar.gz /w/built /w/dist "$RELEASE_ID" "$STATIC_SDK_VERSION" \
+          docker run --rm -e STDLIB_CHANGED_OBJECTS -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/assemble.sh /w/official.tar.gz /w/built /w/dist "$RELEASE_ID" "$STATIC_SDK_VERSION" \
             "libdispatch ${LIBDISPATCH_REPO}@${LIBDISPATCH_REF}" "foundation ${FOUNDATION_REPO}@${FOUNDATION_REF}" \
             "swift-foundation ${sf_src}, swift-foundation-icu ${SWIFT_FOUNDATION_ICU_TAG}, swift-collections ${SWIFT_COLLECTIONS_TAG}" \
             ${STDLIB_CHANGED_OBJECTS:+"swift runtime ${SWIFT_REPO}@${SWIFT_REF} (libswiftCore.a: ${STDLIB_CHANGED_OBJECTS})"}

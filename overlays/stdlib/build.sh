@@ -88,9 +88,10 @@ echo "== patched sources ($SWIFT_REF)"
 src checkout -q "$SWIFT_REF"
 changed_sources=$(src diff --name-only "$official" "$SWIFT_REF" -- stdlib include/swift/ABI include/swift/Demangling include/swift/Runtime include/swift/RemoteInspection include/swift/Threading lib/Demangling lib/Threading)
 run_ninja
-grep -aE '^\[[0-9]+/[0-9]+\]' "$log" | cut -c1-200 | tail -20
+cut -c1-200 "$log" | tail -8
 object_sums > /tmp/after.txt
-recompiled=$(diff /tmp/before.txt /tmp/after.txt | sed -n 's/^> *[0-9a-f]*  *//p' | sed 's#.*/##' | sort -u)
+# comm instead of diff: diff ends with status 1 when it finds a difference, which would stop the script here.
+recompiled=$(LC_ALL=C comm -13 <(LC_ALL=C sort /tmp/before.txt) <(LC_ALL=C sort /tmp/after.txt) | sed 's#.*/##' | sort -u)
 [ "$recompiled" = "$(printf '%s\n' "${objects[@]}" | sort -u)" ] || { echo "::error::objects that changed: $(echo $recompiled), expected: ${objects[*]}"; exit 1; }
 for p in "${pairs[@]}"; do
   IFS='|' read -r off built dest <<<"$p"; mkdir -p "$(dirname "$OUT/$dest")"; echo "$dest:"
@@ -110,7 +111,7 @@ done
   echo "swift: $SWIFT_REF; official sources: $SWIFT_UPSTREAM_TAG $official"
   echo "runtime sources that differ: $(echo $changed_sources)"
   echo "host: $HOST; $(clang --version | head -1); $(swiftc --version 2>&1 | head -1)"
-  echo "check: a build from the official sources equals the official library; the patched build differs from it only in ${objects[*]}"
+  echo "check: a build from the official sources equals the official library; of all object files only ${objects[*]} changed with the patched sources"
   for p in "${pairs[@]}"; do IFS='|' read -r off built dest <<<"$p"; echo "$(sha256sum < "$OUT/$dest" | cut -d' ' -f1)  $dest (official: $(sha256sum < "$off" | cut -d' ' -f1))"; done
 } > "$manifest"
 cat "$manifest"
