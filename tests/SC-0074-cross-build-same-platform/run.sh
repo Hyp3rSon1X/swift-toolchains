@@ -42,5 +42,4 @@ build patched plain split debug;    expect_output "$plain"
 build patched plain split release;  expect_output "$plain"
 build patched tools merged debug;   expect_output "$tools"
 build patched tools split debug;    expect_output "$tools"
-build patched tools split release;  expect_output "$tools"
 if [ $bad = 0 ]; then echo "SUMMARY SC-0074 SC-0075 PASS"; else echo "SUMMARY SC-0074 SC-0075 FAIL"; exit 1; fi

@@ -2,10 +2,10 @@
 # Dependencies of SwiftPM 6.4.4 as the official toolchain built them: swiftlang/swift at
 # swift-6.4.4-RELEASE, utils/update_checkout/update-checkout-config.json, scheme release/6.4.x
 # (swiftlang repositories at their swift-6.4.4-RELEASE tags, the others at the pinned versions),
-# except swift-build: our fork's hyp3r/release/6.4.4 (swift-6.4.4-RELEASE + SC-0033).
+# except swift-build: our fork's hyp3r/release/6.4.4 (swift-6.4.4-RELEASE + SC-0033 + SC-0075 + SC-0074).
 # Columns: checkout directory (sibling of swiftpm), repository, tag, commit.
 llbuild https://github.com/swiftlang/swift-llbuild.git swift-6.4.4-RELEASE ab6421207b9e4971c94e97c5832a3d8a4cae9092
-swift-build https://github.com/Hyp3rSon1X/swift-build.git hyp3r/release/6.4.4 9412a76d37388682d9e7e08d7eda6e76af348a47
+swift-build https://github.com/Hyp3rSon1X/swift-build.git hyp3r/release/6.4.4 ac0068269a03524f8a170bdbf3105eba0249bc5d
 swift-tools-support-core https://github.com/swiftlang/swift-tools-support-core.git swift-6.4.4-RELEASE 0496a15648b286a259356c534f3f26a57bbf48a5
 swift-driver https://github.com/swiftlang/swift-driver.git swift-6.4.4-RELEASE 174567a5681a9a949bcd52f821deb8fa65105434
 swift-syntax https://github.com/swiftlang/swift-syntax.git swift-6.4.4-RELEASE 050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf
