@@ -500,10 +500,16 @@ jobs:
       - name: Test the swapped frontend (SC-0073 typed error passed on as another error type, SILGen crash; swiftlang/swift#88948, #92215)
         if: contains(env.FIXES, 'SC-0073')
         run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0073-typed-throws-conversion/run.sh /w/compiler | tee test-typed-throws-conversion.log
+      - name: Test the swapped frontend (SC-0076 -O stops on a compared, then unwrapped optional struct; backport of swiftlang/swift#89872)
+        if: contains(env.FIXES, 'SC-0076')
+        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0076-switch-payload-over-consume/run.sh /w/compiler | tee test-switch-payload.log
+      - name: Test the swapped frontend (SC-0077 cast of a caught error after an early exit, crash or leak with -O; swiftlang/swift#94770)
+        if: contains(env.FIXES, 'SC-0077')
+        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0077-error-box-cast-leak/run.sh /w/compiler | tee test-error-box-cast.log
       - name: Summary
         if: always()
         run: |
-          { echo "### compiler ${{ matrix.arch }}"; echo '```'; cat compiler/MANIFEST-*.txt 2>/dev/null; grep -hE '^(stock|patched|swift build|SUMMARY)' test-compiler.log test-isolation.log test-typed-throws.log test-coercion-lifetime.log test-typed-throws-opaque.log test-isolation-region.log test-optional-chain-await.log test-tsan-noncopyable-let.log test-moveonly-dead-end.log test-coercion-alignment.log test-span-throwing-result.log test-noncopyable-borrowed-capture.log test-skipped-local-function-effects.log test-simplifycfg-swifterror-sink.log test-closure-discriminators.log test-moveonly-subelement-count.log test-wasm-module-hash.log test-typed-throws-conversion.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### compiler ${{ matrix.arch }}"; echo '```'; cat compiler/MANIFEST-*.txt 2>/dev/null; grep -hE '^(stock|patched|swift build|SUMMARY)' test-compiler.log test-isolation.log test-typed-throws.log test-coercion-lifetime.log test-typed-throws-opaque.log test-isolation-region.log test-optional-chain-await.log test-tsan-noncopyable-let.log test-moveonly-dead-end.log test-coercion-alignment.log test-span-throwing-result.log test-noncopyable-borrowed-capture.log test-skipped-local-function-effects.log test-simplifycfg-swifterror-sink.log test-closure-discriminators.log test-moveonly-subelement-count.log test-wasm-module-hash.log test-typed-throws-conversion.log test-switch-payload.log test-error-box-cast.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   # SwiftPM overlay (SC-0024): usr/bin/swift-package rebuilt from the patched SwiftPM fork the way the official Linux
   # toolchain builds it (recipe from SwixForge's swix/6.4.0 branch), compared with the image's own SwiftPM (NEEDED/RUNPATH,
