@@ -48,6 +48,10 @@ llvm-project branches carry the same commits as the 6.4.2 ones (`hyp3r/wasm-sdk/
     the bundle does not have).
   - `50f35e58c260aaa6eb3d6b38edc77331fc24bde0`, swiftlang/swift#92018, "[wasm] Enable multi-threaded wasi-threads
     Concurrency". See "Changes in -8".
+
+  This is the commit of the released SDK. The branch has since gained the compiler fixes of `swifthost-6.4.4-2`
+  (`288ebd623b4a9e8b752637c9469e3fa3fc761b6b`), for the next SDK release. A rebuild with them (2026-12-28) gave the same
+  code, apart from the hash of the output path and the number in one closure's name, so there is no new release for them (see "Changes in swifthost-6.4.4-2" in `../../README.md`).
 - `llvm-project`: Hyp3rSon1X/llvm-project, branch `hyp3r/wasm-sdk/6.4.4`,
   `890f392d18a599e63330f5264158ce4e79e4a0dd`. It is `swift-6.4.4-RELEASE` (`b665d3e35c3c`) plus three cherry-picks:
   - `68ec3e66a7f1d0d4c82fc3b7a11d4715cf629503`, swiftlang/llvm-project#12648 (a squash of llvm/llvm-project#188296
@@ -261,8 +265,8 @@ Differences from the parent recipe:
 - Compile Swift with `-Xcc -mtail-call` and C/C++ with `-mtail-call`. The toolset does this for SwiftPM.
 - Code built without the flag is not supported. It links, but calls to `swift_continuation_await`
   (`withCheckedContinuation`, `withUnsafeContinuation`) trap. The caller's own frames also still nest.
-- The Swift compiler needs the swift pick #93062, and its LLVM needs #12648, #230073 and #227491. SwiftHostCompiler
-  `swifthost-6.4.4-1` has all four (for the 6.4.2 SDKs: `swifthost-6.4.2-3` and later). The swift.org 6.4.4 toolchain
+- The Swift compiler needs the swift pick #93062, and its LLVM needs #12648, #230073 and #227491. SwiftHostCompiler has
+  all four from `swifthost-6.4.4-1` on (for the 6.4.2 SDKs: `swifthost-6.4.2-3` and later). The swift.org 6.4.4 toolchain
   does not: with it, `-Xcc -mtail-call` has no effect on async code, which is the unsupported case above.
 - The runtime needs the tail-call proposal. For WAMR, use `-DWAMR_BUILD_TAIL_CALL=1` and
   `-DWAMR_BUILD_LIB_WASI_THREADS=1`.

@@ -157,6 +157,31 @@ libc++abi has no exception runtime, while clang turns C++ exceptions on by defau
 throwing part of libc++ (`std::map::at`, `std::function`, ...), links only when compiled with `-fno-exceptions`. The
 threads SDK from `-7` passes `-fno-exceptions` for C++ in its toolset, so SwiftPM builds need no manifest flag there.
 
+## Changes in swifthost-6.4.4-2
+
+Compiler fixes only. The API, the exports, clang, wasm-ld, the job recipes, the macro module and the SDKs to use with it
+are those of `swifthost-6.4.4-1`.
+
+- **Discard every object and module that an earlier release made.** `-1` could merge two closures without a diagnostic
+  (next item), and the compiler does not reject the objects and `.swiftmodule` files of `-1`: both releases are
+  Swift 6.4.4. `swifthost_version()` ends with the release id (`..., swifthost-6.4.4-2`), so a build cache can use that
+  string as part of its key.
+- Two closures could get the same symbol; the second one then ran the first one's code (SC-0072, backport of
+  swiftlang/swift#94291 and #95145). Seen with a closure that follows a macro with a closure argument in the same
+  enclosing closure (`#expect(xs.allSatisfy { ... })` and then `xs.first { ... }`), and with the second variable of
+  `var a = x ?? 1, b = x ?? 2` at type or file level. With differently lowered closure types the build failed with
+  "function type mismatch". If two closures still got the same symbol, that is now the error "multiple definitions of
+  symbol" instead of wrong code.
+- A crash when a `do`/`catch` passes a typed error on as another error type (SC-0073, backport of swiftlang/swift#88948
+  and our own fix for a `catch let e as T` that covers every case, in a function that throws an unrelated type).
+- Checking code with large noncopyable types no longer takes quadratic time (SC-0062, backport from upstream).
+- Objects no longer contain a 16-byte hash that depends on the path of the output file (SC-0063, backport of
+  swiftlang/swift#94880): another `-o` path alone no longer changes the object.
+- The prebuilt parts stay at their `6.4.4-1` releases: the threads SDK (`swifthost-sdk-wasip1-threads-6.4.4-1`),
+  `swifthost-packagedescription-6.4.4-1` and the macro module. Each was rebuilt with a compiler that has these fixes, and
+  the object code compared: it is the same, apart from the hash above and the numbers in the names of five closures (one
+  in FoundationEssentials, four in swift-syntax). swift.org's own SDK was not compared.
+
 ## Changes in swifthost-6.4.4-1
 
 - Swift 6.4.4. The compiler, clang and wasm-ld are built from `swift-6.4.4-RELEASE` with every in-process change of
@@ -438,14 +463,14 @@ Built from public forks, on top of Swift 6.4.4 (`swifthost-6.4.2-*`: the same pa
 
 | Repository | Branch | Commit |
 |-|-|-|
-| [Hyp3rSon1X/swift](https://github.com/Hyp3rSon1X/swift) | `hyp3r/ios-host/6.4.4` | `7947914e0ba49caf7d235068108918e27542dfd1` |
+| [Hyp3rSon1X/swift](https://github.com/Hyp3rSon1X/swift) | `hyp3r/ios-host/6.4.4` | `a3f9544fc53a6a35a38c1288948bd65c4e4e04d2` |
 | [Hyp3rSon1X/llvm-project](https://github.com/Hyp3rSon1X/llvm-project) | `hyp3r/ios-host/6.4.4` | `57f7f1db00e99ab3a20110382b7c8eeecfa84ddb` |
 | swiftlang/swift-cmark | tag `swift-6.4.4-RELEASE` | `08ddb528923cc1a6527e02b7a1aee9e516ca749a` |
 | swiftlang/swift-experimental-string-processing | tag `swift-6.4.4-RELEASE` | `1aff0639198e4dd7845c16d24f9700f77b975609` |
 | swiftlang/swift-syntax | tag `swift-6.4.4-RELEASE` | `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf` (same as 6.4.2) |
 
 The swift branch is `hyp3r/release/6.4.4` (`swift-6.4.4-RELEASE` plus the compiler fixes of the macOS toolchain
-`swift-6.4.4-hyp3r.1` in this repository, see `releases/macos/6.4.4-hyp3r.1.env`), plus these changes for running
+`swift-6.4.4-hyp3r.5` in this repository, see `releases/macos/6.4.4-hyp3r.5.env`), plus these changes for running
 in-process (cherry-picked unchanged from `hyp3r/ios-host/6.4.2`):
 
 - `[Frontend]` `performFrontend` and `autolink_extract_main` overloads that take the diagnostic stream, so each call
@@ -592,10 +617,10 @@ A published `swifthost-*` release is never changed: its assets are never replace
 
 On an Apple silicon Mac with Xcode 27.3, CMake and Ninja; about 3 GB for the sources and 1 GB per slice. `VERSION`
 is the release id: the slices compile it into the library (`swifthost_version()`), and `package` names the release
-after its argument, so pass the same id to both (`VERSION` defaults to `swifthost-6.4.4-1`, whatever you package):
+after its argument, so pass the same id to both (`VERSION` defaults to `swifthost-6.4.4-2`, whatever you package):
 
 ```sh
-export VERSION=swifthost-6.4.4-1             # the release id you are building
+export VERSION=swifthost-6.4.4-2             # the release id you are building
 swifthost/scripts/build.sh sources           # clones the pinned commits into ./src
 swifthost/scripts/build.sh native            # host llvm-tblgen and clang-tblgen
 swifthost/scripts/build.sh slice iphoneos
@@ -607,6 +632,7 @@ swifthost/scripts/build.sh package "$VERSION"
 `swifthost/test/smoke.c` is the test the releases pass on macOS and in the simulator (see `test/run-smoke.sh`).
 `test/run-cancel-stages.sh` cancels a compile in SIL generation, the SIL optimizer, the SIL lowering passes, IR
 generation and LLVM optimization (`test/cancel-stages.c`), and `test/sourcekitd/run-cancel.sh` cancels sourcekitd
-requests. The simulator runs create a temporary device each, or use the one a test session shares through
+requests. `test/run-compiler-fixes.sh` compiles and runs the samples of SC-0072 and SC-0073 and compares objects
+written to two paths (SC-0063); `swifthost-6.4.4-1` fails 12 of its 14 cases. The simulator runs create a temporary device each, or use the one a test session shares through
 `SWIFTHOST_SIM_UDID` (`test/sim-device.sh`, `sim_device_share`); stopping a test script stops its test process and
 deletes its device.
