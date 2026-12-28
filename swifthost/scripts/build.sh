@@ -9,7 +9,7 @@
 #                                    from all three slices, in $BUILD/dist/<release-id>
 #
 # For a release, set VERSION to the release id for the slice steps and pass the same id to package:
-#   export VERSION=swifthost-6.4.4-1; build.sh slice iphoneos; ...; build.sh package "$VERSION"
+#   export VERSION=swifthost-6.4.4-2; build.sh slice iphoneos; ...; build.sh package "$VERSION"
 #
 # <slice> is iphoneos, iphonesimulator or macosx (all arm64, deployment target 27.0).
 # Every step is re-runnable: cmake and ninja continue where they stopped.
@@ -21,7 +21,7 @@
 #   NATIVE   directory with host llvm-tblgen and clang-tblgen (default $BUILD/native/bin)
 #   JOBS     parallel jobs (default: $BUILD_SLOT_JOBS, else all cores)
 #   VERSION  version label compiled into the compiler and returned by swifthost_version()
-#            (default swifthost-6.4.4-1, whatever id package gets); set it to the release id
+#            (default swifthost-6.4.4-2, whatever id package gets); set it to the release id
 #   SOURCEKIT 1: also build the in-process sourcekitd (the C API of sourcekitd.h, no XPC service)
 #            and prelink it into the same object, which then also exports its 191 C entry points
 #            (default 0: the compiler alone, as released in swifthost-6.4.2-3)
@@ -31,14 +31,14 @@ SRC=$(mkdir -p "${SRC:-src}" && cd "${SRC:-src}" && pwd)
 BUILD=$(mkdir -p "${BUILD:-build}" && cd "${BUILD:-build}" && pwd)
 NATIVE=${NATIVE:-$BUILD/native/bin}
 JOBS=${JOBS:-${BUILD_SLOT_JOBS:-$(sysctl -n hw.ncpu)}}
-VERSION=${VERSION:-swifthost-6.4.4-1}
+VERSION=${VERSION:-swifthost-6.4.4-2}
 SOURCEKIT=${SOURCEKIT:-0}
 CC=$(xcrun -f clang)
 CXX=$(xcrun -f clang++)
 
 # Pinned sources. swift and llvm-project carry the patches listed in the README.
 SWIFT_REPO=https://github.com/Hyp3rSon1X/swift.git
-SWIFT_COMMIT=7947914e0ba49caf7d235068108918e27542dfd1
+SWIFT_COMMIT=a3f9544fc53a6a35a38c1288948bd65c4e4e04d2
 LLVM_REPO=https://github.com/Hyp3rSon1X/llvm-project.git
 LLVM_COMMIT=57f7f1db00e99ab3a20110382b7c8eeecfa84ddb
 CMARK_REPO=https://github.com/swiftlang/swift-cmark.git
@@ -79,6 +79,7 @@ cmd_sources() {
 cmd_native() {
   cmake -G Ninja -S "$SRC/llvm-project/llvm" -B "$BUILD/native" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+    -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)" \
     -DLLVM_TARGETS_TO_BUILD=WebAssembly -DLLVM_ENABLE_PROJECTS=clang \
     -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF
   ninja -C "$BUILD/native" -j "$JOBS" llvm-tblgen clang-tblgen
