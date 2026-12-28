@@ -34,14 +34,15 @@ for arch in x86_64 aarch64; do
   [ -d "$BUILT/$arch" ] || { echo "::error::no rebuilt archives for $arch"; exit 1; }
   dest="${sysroots[0]}/$arch/usr/lib/swift_static/linux-static"
   # libFoundationEssentials.a is present only for releases that set SWIFT_FOUNDATION_REF (SC-0057), libFoundationNetworking.a
-  # only for releases that set KEEP_FOUNDATION_NETWORKING=1 (SC-0070).
-  for a in libdispatch.a libFoundation.a $(for o in libFoundationEssentials.a libFoundationNetworking.a; do [ ! -f "$BUILT/$arch/$o" ] || echo "$o"; done); do
+  # only for releases that set KEEP_FOUNDATION_NETWORKING=1 (SC-0070), libswiftCore.a (overlays/stdlib) only for releases that set STDLIB_CHANGED_OBJECTS (SC-0078).
+  for a in libdispatch.a libFoundation.a $(for o in libFoundationEssentials.a libFoundationNetworking.a libswiftCore.a; do [ ! -f "$BUILT/$arch/$o" ] || echo "$o"; done); do
     before=$(sha256sum "$dest/$a" | cut -d' ' -f1)
     install -m 0644 "$BUILT/$arch/$a" "$dest/$a"
     echo "  $arch/$a: $before (official) -> $(sha256sum "$dest/$a" | cut -d' ' -f1)" >> "$M"
   done
 done
-{ echo "sources:"; for s in "$@"; do echo "  $s"; done; echo "build: overlays/static-sdk/build.sh (swift-docker static-linux recipe); global symbols checked identical to the base$([ ! -f "$BUILT/x86_64/libFoundationNetworking.a" ] || echo ", in libFoundationNetworking.a except the internal class URLSession._MultiHandle")"; } >> "$M"
+{ echo "sources:"; for s in "$@"; do echo "  $s"; done; echo "build: overlays/static-sdk/build.sh (swift-docker static-linux recipe); global symbols checked identical to the base$([ ! -f "$BUILT/x86_64/libFoundationNetworking.a" ] || echo ", in libFoundationNetworking.a except the internal class URLSession._MultiHandle")"
+  [ ! -f "$BUILT/x86_64/libswiftCore.a" ] || echo "libswiftCore.a: overlays/stdlib/build.sh; the official archive with only the named runtime objects replaced"; } >> "$M"
 
 name="$new.artifactbundle.tar.gz"
 # Same member order as the official tarball: info.json and the sysroot are under the single top-level directory.

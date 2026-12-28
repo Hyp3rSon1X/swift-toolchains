@@ -54,5 +54,16 @@ if [ "${KEEP_FOUNDATION_NETWORKING:-}" = 1 ] || [ -x "$D/sc0070-patched" ]; then
     [ "$off70" -gt 0 ] || { echo "sc0070: the official SDK did not crash, the test proves nothing"; pat70=$((pat70+1)); }
   fi
 fi
-echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3 sc0057_patched_failures=$pat57 sc0070_official_crashes=$off70 sc0070_patched_failures=$pat70"
-[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ] && [ "$pat57" != 1 ] && { [ "$pat70" = 0 ] || [ "$pat70" = n/a ]; }
+# SC-0078: the official SDK's program must crash at least once (a race, about 1 to 3 of 100 runs), the patched one never.
+off78="n/a"; pat78="n/a"
+if [ -n "${STDLIB_CHANGED_OBJECTS:-}" ] || [ -x "$D/sc0078-patched" ]; then
+  if [ ! -x "$D/sc0078-patched" ] || [ ! -x "$D/sc0078-official" ]; then echo "sc0078 binaries missing although libswiftCore.a is rebuilt"; pat78=1
+  else
+    . "$(dirname "$0")/../SC-0078-null-superclass-race/loop.sh"
+    loop "sc0078 official" 1 1500 "$D/sc0078-official"; off78=$crashes/$runs; pat78=0
+    { [ "$crashes" -gt 0 ] && [ "$other" = 0 ]; } || { echo "sc0078: the official SDK did not crash as expected, the test proves nothing"; pat78=1; }
+    loop "sc0078 patched" 0 1500 "$D/sc0078-patched"; pat78=$((pat78+crashes+other))
+  fi
+fi
+echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3 sc0057_patched_failures=$pat57 sc0070_official_crashes=$off70 sc0070_patched_failures=$pat70 sc0078_official_crashes=$off78 sc0078_patched_failures=$pat78"
+[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ] && [ "$pat57" != 1 ] && { [ "$pat70" = 0 ] || [ "$pat70" = n/a ]; } && { [ "$pat78" = 0 ] || [ "$pat78" = n/a ]; }

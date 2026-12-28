@@ -18,16 +18,17 @@ off_id=$(install_sdk "$OFFICIAL"); pat_id=$(install_sdk "$PATCHED")
 echo "official id: $off_id"; echo "patched id:  $pat_id"
 swift sdk list
 
-build() {  # build <tag> <sdk-id> <test dir> <name>
-  local tag="$1" id="$2" dir="$3" name="$4" p="/tmp/pkg-$1-$4"
-  rm -rf "$p"; mkdir -p "$p/Sources/repro"; cp "$tests/$dir/main.swift" "$p/Sources/repro/main.swift"
+build() {  # build <tag> <sdk-id> <test dir> <name> [<configuration>]
+  local tag="$1" id="$2" dir="$3" name="$4" cfg="${5:-release}" p="/tmp/pkg-$1-$4"
+  rm -rf "$p"; mkdir -p "$p/Sources/repro"
+  if [ -f "$tests/$dir/generate.sh" ]; then bash "$tests/$dir/generate.sh" > "$p/Sources/repro/main.swift"; else cp "$tests/$dir/main.swift" "$p/Sources/repro/main.swift"; fi
   cat > "$p/Package.swift" <<PKG
 // swift-tools-version:6.0
 import PackageDescription
 let package = Package(name: "repro", targets: [.executableTarget(name: "repro", swiftSettings: [.swiftLanguageMode(.v5)])])
 PKG
-  (cd "$p" && swift build -c release --swift-sdk "$id" --triple "$ARCH-swift-linux-musl" >/tmp/build-$tag-$name.log 2>&1) || { tail -30 "/tmp/build-$tag-$name.log"; exit 1; }
-  bin=$(cd "$p" && swift build -c release --swift-sdk "$id" --triple "$ARCH-swift-linux-musl" --show-bin-path)
+  (cd "$p" && swift build -c "$cfg" --swift-sdk "$id" --triple "$ARCH-swift-linux-musl" >/tmp/build-$tag-$name.log 2>&1) || { tail -30 "/tmp/build-$tag-$name.log"; exit 1; }
+  bin=$(cd "$p" && swift build -c "$cfg" --swift-sdk "$id" --triple "$ARCH-swift-linux-musl" --show-bin-path)
   cp "$bin/repro" "$OUT/$name-$tag"
   file "$OUT/$name-$tag" 2>/dev/null || true
 }
@@ -39,5 +40,7 @@ for tag in official patched; do
   [ "${KEEP_FOUNDATION_ESSENTIALS:-}" != 1 ] || build "$tag" "$id" SC-0057-foundation-zero-size-read sc0057
   # SC-0070 (libFoundationNetworking.a) only when the release rebuilds it (KEEP_FOUNDATION_NETWORKING=1).
   [ "${KEEP_FOUNDATION_NETWORKING:-}" != 1 ] || build "$tag" "$id" SC-0070-urlsession-multihandle sc0070
+  # SC-0078 (libswiftCore.a) only when the release rebuilds it.
+  [ -z "${STDLIB_CHANGED_OBJECTS:-}" ] || build "$tag" "$id" SC-0078-null-superclass-race sc0078 debug
 done
 ls -la "$OUT"

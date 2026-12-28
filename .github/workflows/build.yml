@@ -46,6 +46,7 @@ jobs:
       static: ${{ steps.r.outputs.static }}
       compiler: ${{ steps.r.outputs.compiler }}
       swiftpm: ${{ steps.r.outputs.swiftpm }}
+      stdlib: ${{ steps.r.outputs.stdlib }}
       # Base images pinned to their multi-arch index digests once per run (swift:<tag>@sha256:<digest>), so every job of
       # the run, the image labels and the release notes use the same base even if Docker Hub moves the tag meanwhile.
       base: ${{ steps.base.outputs.base }}
@@ -64,6 +65,11 @@ jobs:
           echo "compiler=$(sed -n 's/^SWIFT_REF=//p' "releases/$id.env")" >> "$GITHUB_OUTPUT"
           # Non-empty when the release ships a rebuilt usr/bin/swift-package (jobs swiftpm, swiftpm-test).
           echo "swiftpm=$(sed -n 's/^SWIFTPM_REF=//p' "releases/$id.env")" >> "$GITHUB_OUTPUT"
+          # Non-empty when the release ships a rebuilt libswiftCore (jobs stdlib, stdlib-static-sdk): the objects that may change.
+          echo "stdlib=$(sed -n 's/^STDLIB_CHANGED_OBJECTS=//p' "releases/$id.env")" >> "$GITHUB_OUTPUT"
+          if [ -n "$(sed -n 's/^STDLIB_CHANGED_OBJECTS=//p' "releases/$id.env")" ] && [ -z "$(sed -n 's/^SWIFT_REF=//p' "releases/$id.env")" ]; then
+            echo "::error::STDLIB_CHANGED_OBJECTS is set but SWIFT_REF is empty"; exit 1
+          fi
           # A patched swift-foundation only makes sense with the corelibs-foundation overlay that is built against it.
           if [ -n "$(sed -n 's/^SWIFT_FOUNDATION_REF=//p' "releases/$id.env")" ] && [ -z "$(sed -n 's/^FOUNDATION_REF=//p' "releases/$id.env")" ]; then
             echo "::error::SWIFT_FOUNDATION_REF is set but FOUNDATION_REF is empty"; exit 1
@@ -252,7 +258,9 @@ jobs:
           retention-days: 3
 
   static-sdk-bundle:
-    needs: [meta, static-sdk]
+    needs: [meta, static-sdk, stdlib-static-sdk]
+    # stdlib-static-sdk is skipped for releases without STDLIB_CHANGED_OBJECTS; a skipped need must not skip the bundle.
+    if: ${{ !failure() && !cancelled() && needs.meta.outputs.static != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -278,7 +286,8 @@ jobs:
           sf_src="${SWIFT_FOUNDATION_TAG}"; [ -z "${SWIFT_FOUNDATION_REF:-}" ] || sf_src="${SWIFT_FOUNDATION_REPO}@${SWIFT_FOUNDATION_REF}"
           docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/assemble.sh /w/official.tar.gz /w/built /w/dist "$RELEASE_ID" "$STATIC_SDK_VERSION" \
             "libdispatch ${LIBDISPATCH_REPO}@${LIBDISPATCH_REF}" "foundation ${FOUNDATION_REPO}@${FOUNDATION_REF}" \
-            "swift-foundation ${sf_src}, swift-foundation-icu ${SWIFT_FOUNDATION_ICU_TAG}, swift-collections ${SWIFT_COLLECTIONS_TAG}"
+            "swift-foundation ${sf_src}, swift-foundation-icu ${SWIFT_FOUNDATION_ICU_TAG}, swift-collections ${SWIFT_COLLECTIONS_TAG}" \
+            ${STDLIB_CHANGED_OBJECTS:+"swift runtime ${SWIFT_REPO}@${SWIFT_REF} (libswiftCore.a: ${STDLIB_CHANGED_OBJECTS})"}
           { echo "### static SDK bundle"; echo '```'; cat dist/MANIFEST-static-sdk.txt; echo "checksum: $(cat dist/*.checksum)"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
@@ -295,6 +304,7 @@ jobs:
 
   static-sdk-test:
     needs: [meta, static-sdk-bundle]
+    if: ${{ !failure() && !cancelled() && needs.meta.outputs.static != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -319,9 +329,9 @@ jobs:
           name: static-sdk-official
           path: official
       - name: Build the reproducers statically against the official and the patched SDK
-        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/static-sdk/build-repros.sh /w/official/official.tar.gz /w/dist/swift-${RELEASE_ID}_static-linux-${STATIC_SDK_VERSION}.artifactbundle.tar.gz ${{ matrix.arch }} /w/repro-bin
+        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/static-sdk/build-repros.sh /w/official/official.tar.gz /w/dist/swift-${RELEASE_ID}_static-linux-${STATIC_SDK_VERSION}.artifactbundle.tar.gz ${{ matrix.arch }} /w/repro-bin
       - name: Run them in a plain container (no Swift installed)
-        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -v "$PWD/repro-bin:/b:ro" -v "$PWD/tests:/tests:ro" ubuntu:24.04 bash /tests/static-sdk/run-repros.sh /b 8 | tee test-static-sdk.log
+        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -v "$PWD/repro-bin:/b:ro" -v "$PWD/tests:/tests:ro" ubuntu:24.04 bash /tests/static-sdk/run-repros.sh /b 8 | tee test-static-sdk.log
       - name: Summary
         if: always()
         run: |
@@ -391,6 +401,108 @@ jobs:
           path: llvm-stage.tar.zst
           retention-days: 1
           compression-level: 0
+
+  # Standard library overlay (SC-0078): libswiftCore.so and libswiftCore.a rebuilt from the patched swift tree. The build has to
+  # reproduce the official library from the official sources first; then only the objects in STDLIB_CHANGED_OBJECTS may change.
+  stdlib:
+    needs: [meta, compiler-llvm]
+    if: needs.meta.outputs.stdlib != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64,  runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Load manifest
+        run: scripts/load-manifest.sh "${{ needs.meta.outputs.id }}"
+        env:
+          BASE_RESOLVED: ${{ needs.meta.outputs.base }}
+          BASE_SLIM_RESOLVED: ${{ needs.meta.outputs.base_slim }}
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift
+          df -h / | tail -1
+      - name: Fetch sources
+        run: overlays/swift-frontend/fetch.sh "$PWD/ws" "$SWIFT_REPO" "$SWIFT_REF" "$SWIFT_UPSTREAM_TAG" "${LLVM_PROJECT_REPO:-}" "${LLVM_PROJECT_REF:-}"
+      - uses: actions/download-artifact@v8
+        with:
+          name: compiler-llvm-${{ matrix.arch }}
+          path: stage
+      - name: Unpack the LLVM build tree
+        run: |
+          set -euo pipefail
+          mkdir build
+          zstd -dc stage/llvm-stage.tar.zst | tar -C build -xf -
+          rm -rf stage
+          df -h / | tail -1
+      - name: Build libswiftCore (must equal the official one before the fix)
+        run: |
+          docker run --rm -e SWIFT_REF -e SWIFT_UPSTREAM_TAG -e STDLIB_CHANGED_OBJECTS -v "$PWD:/w" -v "$PWD/ws:/home/build-user" -w /w "$BASE_IMAGE" \
+            bash overlays/stdlib/build.sh linux /w/build/llvm /w/out 2>&1 | tee build-stdlib.log
+          { echo "### libswiftCore ${{ matrix.arch }}"; echo '```'; cat out/MANIFEST-stdlib.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Test (SC-0078 concurrent first use of a generic root class, stock vs patched, shared and static)
+        if: contains(env.FIXES, 'SC-0078')
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0078-null-superclass-race/run.sh /w/out | tee test-stdlib.log
+          { echo '```'; grep '^SUMMARY' test-stdlib.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stdlib-${{ matrix.arch }}
+          path: out/
+          retention-days: 3
+
+  # The same for the Static Linux SDK, both architectures on x86_64 like the official build.
+  stdlib-static-sdk:
+    needs: [meta, compiler-llvm]
+    if: needs.meta.outputs.stdlib != '' && needs.meta.outputs.static != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Load manifest
+        run: scripts/load-manifest.sh "${{ needs.meta.outputs.id }}"
+        env:
+          BASE_RESOLVED: ${{ needs.meta.outputs.base }}
+          BASE_SLIM_RESOLVED: ${{ needs.meta.outputs.base_slim }}
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift
+          df -h / | tail -1
+      - name: Fetch sources
+        run: overlays/swift-frontend/fetch.sh "$PWD/ws" "$SWIFT_REPO" "$SWIFT_REF" "$SWIFT_UPSTREAM_TAG" "${LLVM_PROJECT_REPO:-}" "${LLVM_PROJECT_REF:-}"
+      - uses: actions/download-artifact@v8
+        with:
+          name: compiler-llvm-x86_64
+          path: stage
+      - name: Unpack the LLVM build tree
+        run: |
+          set -euo pipefail
+          mkdir build
+          zstd -dc stage/llvm-stage.tar.zst | tar -C build -xf -
+          rm -rf stage
+          df -h / | tail -1
+      - name: Official Static Linux SDK (checksum verified)
+        run: |
+          set -euo pipefail
+          mkdir -p sdk
+          curl -fsSL -o official.tar.gz "$STATIC_SDK_URL"
+          echo "$STATIC_SDK_SHA256  official.tar.gz" | sha256sum -c -
+          tar xzf official.tar.gz -C sdk && rm official.tar.gz
+      - name: Build libswiftCore.a for both architectures (must equal the official ones before the fix)
+        run: |
+          sdkdir=$(echo sdk/*.artifactbundle/*/swift-linux-musl)
+          docker run --rm -e SWIFT_REF -e SWIFT_UPSTREAM_TAG -e STDLIB_CHANGED_OBJECTS -v "$PWD:/w" -v "$PWD/ws:/home/build-user/source/swift-project" -w /w "$BASE_IMAGE" \
+            bash overlays/stdlib/build.sh static-sdk /w/build/llvm /w/out "/w/$sdkdir" 2>&1 | tee build-stdlib.log
+          { echo "### libswiftCore.a, static SDK"; echo '```'; cat out/MANIFEST-stdlib-static-sdk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: static-sdk-built-stdlib
+          path: out/
+          retention-days: 3
 
   compiler-swift:
     needs: [meta, compiler-llvm]
@@ -611,7 +723,7 @@ jobs:
           { echo "### swiftpm ${{ matrix.arch }}"; echo '```'; grep -hsE '^(stock|patched|SUMMARY)' test-swiftpm.log test-swiftbuild-wmo.log test-swift-test-utf8.log test-swift-run-signals.log test-cross-build.log || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   package:
-    needs: [meta, build, compiler-test, swiftpm-test]
+    needs: [meta, build, stdlib, compiler-test, swiftpm-test]
     # compiler-test is skipped for releases without SWIFT_REF; a skipped need must not skip the package.
     if: ${{ !failure() && !cancelled() && github.event_name == 'workflow_dispatch' && (inputs.publish || inputs.dry_run) }}
     strategy:
@@ -642,6 +754,11 @@ jobs:
         if: needs.meta.outputs.swiftpm != ''
         with:
           name: swiftpm-${{ matrix.arch }}
+          path: overlay
+      - uses: actions/download-artifact@v8
+        if: needs.meta.outputs.stdlib != ''
+        with:
+          name: stdlib-${{ matrix.arch }}
           path: overlay
       # actions/upload-artifact does not keep file modes: without this the overlay ships a 0644 swift-frontend
       # (hyp3r.7 did; the driver then spins on EACCES and `swift --version` never returns).
@@ -683,7 +800,7 @@ jobs:
           compression-level: 0
 
   image:
-    needs: [meta, build, compiler-test, swiftpm-test]
+    needs: [meta, build, stdlib, compiler-test, swiftpm-test]
     if: ${{ !failure() && !cancelled() && github.event_name == 'workflow_dispatch' && (inputs.publish || inputs.dry_run) }}
     permissions:
       contents: read
@@ -716,6 +833,11 @@ jobs:
         if: needs.meta.outputs.swiftpm != ''
         with:
           name: swiftpm-${{ matrix.arch }}
+          path: overlay
+      - uses: actions/download-artifact@v8
+        if: needs.meta.outputs.stdlib != ''
+        with:
+          name: stdlib-${{ matrix.arch }}
           path: overlay
       # actions/upload-artifact does not keep file modes: without this the overlay ships a 0644 swift-frontend
       # (hyp3r.7 did; the driver then spins on EACCES and `swift --version` never returns).
@@ -858,6 +980,7 @@ jobs:
             sdk_libs="libdispatch.a and libFoundation.a"
             if [ -n "${SWIFT_FOUNDATION_REF:-}" ]; then sdk_libs="libdispatch.a, libFoundation.a and libFoundationEssentials.a"; fi
             if [ "${KEEP_FOUNDATION_NETWORKING:-}" = 1 ]; then sdk_libs="libFoundationNetworking.a, $sdk_libs"; fi
+            if [ -n "${STDLIB_CHANGED_OBJECTS:-}" ]; then sdk_libs="libswiftCore.a, $sdk_libs"; fi
             sdk_note="
           **Static Linux SDK (musl)**: \`${sdk_name}\`, the official ${SWIFT_VERSION} SDK with ${sdk_libs} rebuilt from the fixes (for \`--swift-sdk\` builds). Checksum: \`$(cat dist-sdk/*.checksum)\`.
           \`swift sdk install https://github.com/${{ github.repository }}/releases/download/swift-${RELEASE_ID}/${sdk_name} --checksum $(cat dist-sdk/*.checksum)\`
