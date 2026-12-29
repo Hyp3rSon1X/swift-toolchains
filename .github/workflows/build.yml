@@ -705,28 +705,34 @@ jobs:
         run: |
           chmod 0755 swiftpm/usr/bin/swift-package
           docker run --rm --cap-add SYS_PTRACE -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0024-swiftpm-plugin-pipe-eof/run.sh /w/overlay /w/swiftpm/usr/bin/swift-package | tee test-swiftpm.log
+      # The official libdispatch 6.4.4 can crash any `swift build`, stock or patched (SC-0001: SIGSEGV in _dispatch_event_loop_drain, 3 of 300 cold
+      # builds in an upstream report). The tests below are about swift-package, so all their builds run with this release's libdispatch.
+      - name: Use the patched libdispatch in the tests below
+        run: |
+          lib=usr/lib/swift/linux/libdispatch.so; test -s "overlay/$lib"
+          echo "DISPATCH_MOUNT=$PWD/overlay/$lib:/$lib:ro" >> "$GITHUB_ENV"
       - name: Test (SC-0033 SwiftBuild honours -no-whole-module-optimization in a release target, stock vs patched swift-package)
         # Only releases whose SwiftPM deps pin our swift-build fork (deps-6.4.2.txt and later) carry SC-0033.
         if: hashFiles(format('overlays/swiftpm/deps-{0}.txt', env.SWIFT_VERSION)) != '' && env.SWIFT_VERSION != '6.4.0' && env.SWIFT_VERSION != '6.4.1'
         run: |
-          docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0033-swiftbuild-no-wmo/run.sh /w/swiftpm/usr/bin/swift-package | tee test-swiftbuild-wmo.log
+          docker run --rm -v "$PWD:/w" -v "$DISPATCH_MOUNT" -w /w "$BASE_IMAGE" bash tests/SC-0033-swiftbuild-no-wmo/run.sh /w/swiftpm/usr/bin/swift-package | tee test-swiftbuild-wmo.log
       - name: Test (SC-0059 swift test keeps output whose UTF-8 characters straddle two reads, stock vs patched swift-package)
         # Only releases that list SC-0059 in FIXES carry the fix (SWIFTPM_REF with swiftlang/swift-package-manager#10647).
         if: contains(env.FIXES, 'SC-0059')
         run: |
-          docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0059-swift-test-utf8-split/run.sh /w/swiftpm/usr/bin/swift-package | tee test-swift-test-utf8.log
+          docker run --rm -v "$PWD:/w" -v "$DISPATCH_MOUNT" -w /w "$BASE_IMAGE" bash tests/SC-0059-swift-test-utf8-split/run.sh /w/swiftpm/usr/bin/swift-package | tee test-swift-test-utf8.log
       - name: Test (SC-0069 swift run without safeExec warnings, stock vs patched swift-package)
         if: contains(env.FIXES, 'SC-0069')
         run: |
-          docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0069-swift-run-reserved-signals/run.sh /w/swiftpm/usr/bin/swift-package | tee test-swift-run-signals.log
+          docker run --rm -v "$PWD:/w" -v "$DISPATCH_MOUNT" -w /w "$BASE_IMAGE" bash tests/SC-0069-swift-run-reserved-signals/run.sh /w/swiftpm/usr/bin/swift-package | tee test-swift-run-signals.log
       - name: Test (SC-0074, SC-0075 cross builds with a Swift SDK for Linux on the other architecture, stock vs patched swift-package)
         if: contains(env.FIXES, 'SC-0074')
         run: |
-          docker run --rm -v "$PWD:/w" -w /w -e SWIFT_VERSION "$BASE_IMAGE" bash tests/SC-0074-cross-build-same-platform/run.sh /w/swiftpm/usr/bin/swift-package | tee test-cross-build.log
+          docker run --rm -v "$PWD:/w" -v "$DISPATCH_MOUNT" -w /w -e SWIFT_VERSION "$BASE_IMAGE" bash tests/SC-0074-cross-build-same-platform/run.sh /w/swiftpm/usr/bin/swift-package | tee test-cross-build.log
       - name: Test (SC-0080 memory of the build process, stock vs patched swift-package)
         if: contains(env.FIXES, 'SC-0080')
         run: |
-          docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0080-build-process-memory/run.sh /w/swiftpm/usr/bin/swift-package | tee test-build-memory.log
+          docker run --rm -v "$PWD:/w" -v "$DISPATCH_MOUNT" -w /w "$BASE_IMAGE" bash tests/SC-0080-build-process-memory/run.sh /w/swiftpm/usr/bin/swift-package | tee test-build-memory.log
       - name: Summary
         if: always()
         run: |
