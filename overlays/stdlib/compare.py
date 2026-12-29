@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares two builds of a library (libswiftCore.so or libswiftCore.a, 64-bit ELF, any architecture).
+"""Compares two builds of a library (for example libswiftCore or libswiftDispatch, .so or .a, 64-bit ELF, any architecture).
 
 compare.py same <a> <b>              the same library?
 compare.py changed <objects> <a> <b> the same library except for the objects <objects> (comma-separated member names)?
@@ -103,8 +103,12 @@ else:
         if plain(x, p) != plain(y, q): problems.append(f"contents differ (sizes {len(x)} and {len(y)})")
     else:
         if [s[:3] for s in p.sections] != [s[:3] for s in q.sections]: problems.append("other sections")
-        for s in (".dynstr", ".gnu.version", ".gnu.version_d", ".gnu.version_r"):
+        for s in (".gnu.version_d", ".gnu.version_r"):
             if p.named(s)[6] != q.named(s)[6]: problems.append(f"{s} differs")
+        # The order of the names follows the first use in the objects, so a changed object may reorder them (SC-0080).
+        if sorted(p.named(".dynstr")[6].split(b"\0")) != sorted(q.named(".dynstr")[6].split(b"\0")): problems.append(".dynstr: other names")
+        versions = [sorted(zip((s[0] for s in e.symbols(".dynsym")), struct.unpack(f"<{e.named('.gnu.version')[3] // 2}H", e.named(".gnu.version")[6]), strict=True)) for e in (p, q)]
+        if versions[0] != versions[1]: problems.append(".gnu.version: other symbol versions")
         for t in (".dynsym", ".symtab"):
             u, v = p.symbols(t), q.symbols(t)
             if sorted((*s[:3], s[5]) for s in u) != sorted((*s[:3], s[5]) for s in v): problems.append(f"{t}: other symbols")

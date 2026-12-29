@@ -8,14 +8,15 @@
 # swift-ci/sdks/static-linux/scripts/build.sh does (same CMake options, RelWithDebInfo, ENABLE_SWIFT=YES for
 # libdispatch, BUILD_FULLY_STATIC=YES and SWIFT_SYSTEM_NAME=linux-static for Foundation), against the
 # SDK's own sysroot, Swift modules and clang headers, and requires the global defined symbols of both
-# archives to equal the official bundle's. Only these two archives are produced; libswiftDispatch.a and the
-# sibling Foundation archives are unchanged by the fixes and stay the official ones.
+# archives to equal the official bundle's. Without the settings below only these two archives are produced;
+# libswiftDispatch.a and the sibling Foundation archives then stay the official ones.
 # KEEP_FOUNDATION_ESSENTIALS=1 (the manifest sets SWIFT_FOUNDATION_REF: <deps-dir>/swift-foundation is a patched fork,
 # SC-0057) also produces libFoundationEssentials.a under the same symbol check. Unset: behaviour is unchanged.
 # KEEP_FOUNDATION_NETWORKING=1 (manifest; SC-0070) also produces libFoundationNetworking.a; there only symbols naming the
 # internal class URLSession._MultiHandle may differ from the official archive.
+# DISPATCH_SWIFT_CHANGED_OBJECTS (manifest; SC-0080) also produces libswiftDispatch.a; only the named objects may differ from the official archive.
 set -euo pipefail
-ARCH="$1"; SDKDIR="$(cd "$2" && pwd)"; DSRC="$3"; FSRC="$4"; DEPS="$5"; OUT="$6"
+HERE="$(cd "$(dirname "$0")" && pwd)"; ARCH="$1"; SDKDIR="$(cd "$2" && pwd)"; DSRC="$3"; FSRC="$4"; DEPS="$5"; OUT="$6"
 export DEBIAN_FRONTEND=noninteractive
 # CMake >= 3.29 is required for fidelity: Foundation's CMakeLists sets policy CMP0157 NEW only when it exists, which
 # switches RelWithDebInfo Swift builds from whole-module to the incremental (per-file) mode the official SDK was
@@ -31,6 +32,11 @@ ROOT="$SDK/root"; STATIC="$ROOT/usr/lib/swift_static"; RES="$ROOT/usr/lib/swift/
 for t in "$STATIC/linux-static/libdispatch.a" "$STATIC/linux-static/libFoundation.a"; do [ -f "$t" ] || { echo "::error::missing $t"; exit 1; }; done
 cp -a "$STATIC/linux-static/libdispatch.a" "$SDK/official-libdispatch.a"
 cp -a "$STATIC/linux-static/libFoundation.a" "$SDK/official-libFoundation.a"
+keep_sd=0
+if [ -n "${DISPATCH_SWIFT_CHANGED_OBJECTS:-}" ]; then
+  keep_sd=1
+  cp -a "$STATIC/linux-static/libswiftDispatch.a" "$SDK/official-libswiftDispatch.a"
+fi
 keep_fe=0
 if [ "${KEEP_FOUNDATION_ESSENTIALS:-}" = 1 ]; then
   keep_fe=1
@@ -113,6 +119,12 @@ if [ "$keep_fn" = 1 ]; then
 fi
 
 mkdir -p "$OUT/$ARCH" "$OUT/checks"
+if [ "$keep_sd" = 1 ]; then
+  sda=$(find "$B/dispatch" -name libswiftDispatch.a -type f | head -1)
+  [ -n "$sda" ] || { echo "::error::build produced no libswiftDispatch.a"; exit 1; }
+  python3 "$HERE/../stdlib/compare.py" changed "$DISPATCH_SWIFT_CHANGED_OBJECTS" "$SDK/official-libswiftDispatch.a" "$sda" || { echo "::error::$ARCH libswiftDispatch.a: more than $DISPATCH_SWIFT_CHANGED_OBJECTS changed"; exit 1; }
+  pairs+=("libswiftDispatch.a:$SDK/official-libswiftDispatch.a:$sda")
+fi
 syms() { nm -g --defined-only "$@" 2>/dev/null | awk 'NF>=3 && $2 ~ /^[TDBRWVuvi]$/ {print $2, $3}' | sort -u; }
 fail=0
 for pair in "${pairs[@]}"; do
@@ -127,7 +139,7 @@ for pair in "${pairs[@]}"; do
 done
 [ "$fail" = 0 ] || exit 1
 {
-  echo "component: static-sdk $TRIPLE (libdispatch.a, libFoundation.a$([ "$keep_fe" != 1 ] || echo ", libFoundationEssentials.a")$([ "$keep_fn" != 1 ] || echo ", libFoundationNetworking.a"))"
+  echo "component: static-sdk $TRIPLE (libdispatch.a, libFoundation.a$([ "$keep_fe" != 1 ] || echo ", libFoundationEssentials.a")$([ "$keep_fn" != 1 ] || echo ", libFoundationNetworking.a")$([ "$keep_sd" != 1 ] || echo ", libswiftDispatch.a"))"
   echo "libdispatch source: $(git -c safe.directory="*" -C "$DSRC" rev-parse HEAD 2>/dev/null || echo unknown)"
   echo "foundation source: $(git -c safe.directory="*" -C "$FSRC" rev-parse HEAD 2>/dev/null || echo unknown)"
   for d in swift-foundation swift-foundation-icu swift-collections; do echo "dep $d: $(git -c safe.directory="*" -C "$DEPS/$d" rev-parse HEAD 2>/dev/null || echo unknown)"; done
@@ -136,6 +148,7 @@ done
   echo "libFoundation.a symbols: $(wc -l < "$OUT/checks/$ARCH-libFoundation.a-built.txt") (identical to official)"
   [ "$keep_fe" != 1 ] || echo "libFoundationEssentials.a symbols: $(wc -l < "$OUT/checks/$ARCH-libFoundationEssentials.a-built.txt") (identical to official)"
   [ "$keep_fn" != 1 ] || echo "libFoundationNetworking.a symbols: $(wc -l < "$OUT/checks/$ARCH-libFoundationNetworking.a-built.txt") (identical to official except URLSession._MultiHandle)"
-  (cd "$OUT/$ARCH" && sha256sum libdispatch.a libFoundation.a $([ "$keep_fe" != 1 ] || echo libFoundationEssentials.a) $([ "$keep_fn" != 1 ] || echo libFoundationNetworking.a))
+  [ "$keep_sd" != 1 ] || echo "libswiftDispatch.a: the official archive except $DISPATCH_SWIFT_CHANGED_OBJECTS"
+  (cd "$OUT/$ARCH" && sha256sum libdispatch.a libFoundation.a $([ "$keep_sd" != 1 ] || echo libswiftDispatch.a) $([ "$keep_fe" != 1 ] || echo libFoundationEssentials.a) $([ "$keep_fn" != 1 ] || echo libFoundationNetworking.a))
 } > "$OUT/MANIFEST-static-sdk-$ARCH.txt"
 cat "$OUT/MANIFEST-static-sdk-$ARCH.txt"

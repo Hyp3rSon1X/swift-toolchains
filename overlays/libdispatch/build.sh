@@ -3,6 +3,7 @@
 # Usage: build.sh <libdispatch-source> <out-dir>
 # Builds libdispatch (C part) shared + static from the given source and checks that it is a drop-in
 # replacement for the image's own copies (same exported symbols, same SONAME).
+# With DISPATCH_SWIFT_CHANGED_OBJECTS (manifest; SC-0080) also the Swift part, libswiftDispatch: see swift-part.sh.
 set -euo pipefail
 SRC="$1"; OUT="$2"
 export DEBIAN_FRONTEND=noninteractive
@@ -48,3 +49,5 @@ install -m 0644 "$a"  "$OUT/usr/lib/swift_static/linux/libdispatch.a"
   (cd "$OUT" && sha256sum usr/lib/swift/linux/libdispatch.so usr/lib/swift_static/linux/libdispatch.a)
 } > "$OUT/MANIFEST-libdispatch.txt"
 cat "$OUT/MANIFEST-libdispatch.txt"
+
+[ -z "${DISPATCH_SWIFT_CHANGED_OBJECTS:-}" ] || bash "$(cd "$(dirname "$0")" && pwd)/swift-part.sh" "$SRC" "$OUT"

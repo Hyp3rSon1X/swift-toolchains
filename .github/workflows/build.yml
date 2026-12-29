@@ -126,7 +126,7 @@ jobs:
           path: src/libdispatch
       - name: Build libdispatch overlay
         if: env.LIBDISPATCH_REF != ''
-        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/libdispatch/build.sh /w/src/libdispatch /w/out
+        run: docker run --rm -e SWIFT_UPSTREAM_TAG -e DISPATCH_SWIFT_CHANGED_OBJECTS -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/libdispatch/build.sh /w/src/libdispatch /w/out
       - name: Test libdispatch (reproducer stock vs patched, SwiftPM smoke)
         if: env.LIBDISPATCH_REF != ''
         run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0001-libdispatch-epollhup/run.sh /w/out | tee test-libdispatch.log
@@ -140,6 +140,9 @@ jobs:
       - name: Test libdispatch (SC-0071 worker priority failure logged once)
         if: env.LIBDISPATCH_REF != '' && contains(env.FIXES, 'SC-0071')
         run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0071-libdispatch-priority-log/run.sh /w/out | tee test-libdispatch-priority-log.log
+      - name: Test libswiftDispatch (SC-0080 DispatchData subscript gives its buffer back, shared and static)
+        if: env.LIBDISPATCH_REF != '' && env.DISPATCH_SWIFT_CHANGED_OBJECTS != ''
+        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0080-dispatchdata-subscript-leak/run.sh /w/out | tee test-libdispatch-sc0080.log
       - uses: actions/checkout@v7
         if: env.FOUNDATION_REF != ''
         with:
@@ -246,7 +249,7 @@ jobs:
         run: |
           set -euo pipefail
           sdkdir=$(echo sdk/*.artifactbundle/*/swift-linux-musl)
-          docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/build.sh ${{ matrix.arch }} "/w/$sdkdir" /w/src/libdispatch /w/src/foundation /w/src/deps /w/out 2>&1 | tee build-static-sdk.log | grep -vE 'warning|^ *[0-9]+ \||^ *[|`]|^$|^\[[0-9]+/[0-9]+\]' | tail -60
+          docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e DISPATCH_SWIFT_CHANGED_OBJECTS -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/build.sh ${{ matrix.arch }} "/w/$sdkdir" /w/src/libdispatch /w/src/foundation /w/src/deps /w/out 2>&1 | tee build-static-sdk.log | grep -vE 'warning|^ *[0-9]+ \||^ *[|`]|^$|^\[[0-9]+/[0-9]+\]' | tail -60
       - name: Summary
         if: always()
         run: |
@@ -284,7 +287,7 @@ jobs:
         run: |
           set -euo pipefail
           sf_src="${SWIFT_FOUNDATION_TAG}"; [ -z "${SWIFT_FOUNDATION_REF:-}" ] || sf_src="${SWIFT_FOUNDATION_REPO}@${SWIFT_FOUNDATION_REF}"
-          docker run --rm -e STDLIB_CHANGED_OBJECTS -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/assemble.sh /w/official.tar.gz /w/built /w/dist "$RELEASE_ID" "$STATIC_SDK_VERSION" \
+          docker run --rm -e STDLIB_CHANGED_OBJECTS -e DISPATCH_SWIFT_CHANGED_OBJECTS -v "$PWD:/w" -w /w "$BASE_IMAGE" bash overlays/static-sdk/assemble.sh /w/official.tar.gz /w/built /w/dist "$RELEASE_ID" "$STATIC_SDK_VERSION" \
             "libdispatch ${LIBDISPATCH_REPO}@${LIBDISPATCH_REF}" "foundation ${FOUNDATION_REPO}@${FOUNDATION_REF}" \
             "swift-foundation ${sf_src}, swift-foundation-icu ${SWIFT_FOUNDATION_ICU_TAG}, swift-collections ${SWIFT_COLLECTIONS_TAG}" \
             ${STDLIB_CHANGED_OBJECTS:+"swift runtime ${SWIFT_REPO}@${SWIFT_REF} (libswiftCore.a: ${STDLIB_CHANGED_OBJECTS})"}
@@ -329,9 +332,9 @@ jobs:
           name: static-sdk-official
           path: official
       - name: Build the reproducers statically against the official and the patched SDK
-        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/static-sdk/build-repros.sh /w/official/official.tar.gz /w/dist/swift-${RELEASE_ID}_static-linux-${STATIC_SDK_VERSION}.artifactbundle.tar.gz ${{ matrix.arch }} /w/repro-bin
+        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -e DISPATCH_SWIFT_CHANGED_OBJECTS -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/static-sdk/build-repros.sh /w/official/official.tar.gz /w/dist/swift-${RELEASE_ID}_static-linux-${STATIC_SDK_VERSION}.artifactbundle.tar.gz ${{ matrix.arch }} /w/repro-bin
       - name: Run them in a plain container (no Swift installed)
-        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -v "$PWD/repro-bin:/b:ro" -v "$PWD/tests:/tests:ro" ubuntu:24.04 bash /tests/static-sdk/run-repros.sh /b 8 | tee test-static-sdk.log
+        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -e DISPATCH_SWIFT_CHANGED_OBJECTS -v "$PWD/repro-bin:/b:ro" -v "$PWD/tests:/tests:ro" ubuntu:24.04 bash /tests/static-sdk/run-repros.sh /b 8 | tee test-static-sdk.log
       - name: Summary
         if: always()
         run: |
@@ -717,10 +720,14 @@ jobs:
         if: contains(env.FIXES, 'SC-0074')
         run: |
           docker run --rm -v "$PWD:/w" -w /w -e SWIFT_VERSION "$BASE_IMAGE" bash tests/SC-0074-cross-build-same-platform/run.sh /w/swiftpm/usr/bin/swift-package | tee test-cross-build.log
+      - name: Test (SC-0080 memory of the build process, stock vs patched swift-package)
+        if: contains(env.FIXES, 'SC-0080')
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0080-build-process-memory/run.sh /w/swiftpm/usr/bin/swift-package | tee test-build-memory.log
       - name: Summary
         if: always()
         run: |
-          { echo "### swiftpm ${{ matrix.arch }}"; echo '```'; grep -hsE '^(stock|patched|SUMMARY)' test-swiftpm.log test-swiftbuild-wmo.log test-swift-test-utf8.log test-swift-run-signals.log test-cross-build.log || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### swiftpm ${{ matrix.arch }}"; echo '```'; grep -hsE '^(stock|patched|SUMMARY)' test-swiftpm.log test-swiftbuild-wmo.log test-swift-test-utf8.log test-swift-run-signals.log test-cross-build.log test-build-memory.log || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   package:
     needs: [meta, build, stdlib, compiler-test, swiftpm-test]
@@ -981,6 +988,7 @@ jobs:
             if [ -n "${SWIFT_FOUNDATION_REF:-}" ]; then sdk_libs="libdispatch.a, libFoundation.a and libFoundationEssentials.a"; fi
             if [ "${KEEP_FOUNDATION_NETWORKING:-}" = 1 ]; then sdk_libs="libFoundationNetworking.a, $sdk_libs"; fi
             if [ -n "${STDLIB_CHANGED_OBJECTS:-}" ]; then sdk_libs="libswiftCore.a, $sdk_libs"; fi
+            if [ -n "${DISPATCH_SWIFT_CHANGED_OBJECTS:-}" ]; then sdk_libs="libswiftDispatch.a, $sdk_libs"; fi
             sdk_note="
           **Static Linux SDK (musl)**: \`${sdk_name}\`, the official ${SWIFT_VERSION} SDK with ${sdk_libs} rebuilt from the fixes (for \`--swift-sdk\` builds). Checksum: \`$(cat dist-sdk/*.checksum)\`.
           \`swift sdk install https://github.com/${{ github.repository }}/releases/download/swift-${RELEASE_ID}/${sdk_name} --checksum $(cat dist-sdk/*.checksum)\`

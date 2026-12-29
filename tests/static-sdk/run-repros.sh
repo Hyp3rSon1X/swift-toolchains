@@ -65,5 +65,16 @@ if [ -n "${STDLIB_CHANGED_OBJECTS:-}" ] || [ -x "$D/sc0078-patched" ]; then
     loop "sc0078 patched" 0 1500 "$D/sc0078-patched"; pat78=$((pat78+crashes+other))
   fi
 fi
-echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3 sc0057_patched_failures=$pat57 sc0070_official_crashes=$off70 sc0070_patched_failures=$pat70 sc0078_official_crashes=$off78 sc0078_patched_failures=$pat78"
-[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ] && [ "$pat57" != 1 ] && { [ "$pat70" = 0 ] || [ "$pat70" = n/a ]; } && { [ "$pat78" = 0 ] || [ "$pat78" = n/a ]; }
+# SC-0080: with the official SDK the 7 cases that read through DispatchData's subscript must leak, with the patched one none.
+off80="n/a"; pat80="n/a"
+if [ -n "${DISPATCH_SWIFT_CHANGED_OBJECTS:-}" ] || [ -x "$D/sc0080-patched" ]; then
+  pat80=0
+  for t in official patched; do
+    timeout 60 "$D/sc0080-$t" > /tmp/out.txt 2>&1; rc=$?; leaks=$(sed -n 's/^RESULT leaks=//p' /tmp/out.txt)
+    echo "sc0080 $t: exit $rc, ${leaks:-no result} cases leak"
+    if [ $t = official ]; then off80=${leaks:-none}; [ "$rc" = 1 ] && [ "$leaks" = 7 ] || { cat /tmp/out.txt; echo "sc0080: the official SDK did not leak as expected, the test proves nothing"; pat80=1; }
+    else [ "$rc" = 0 ] && [ "$leaks" = 0 ] || { cat /tmp/out.txt; pat80=1; }; fi
+  done
+fi
+echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3 sc0057_patched_failures=$pat57 sc0070_official_crashes=$off70 sc0070_patched_failures=$pat70 sc0078_official_crashes=$off78 sc0078_patched_failures=$pat78 sc0080_official_leaks=$off80 sc0080_patched_failures=$pat80"
+[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ] && [ "$pat57" != 1 ] && { [ "$pat70" = 0 ] || [ "$pat70" = n/a ]; } && { [ "$pat78" = 0 ] || [ "$pat78" = n/a ]; } && { [ "$pat80" = 0 ] || [ "$pat80" = n/a ]; }

@@ -42,5 +42,7 @@ for tag in official patched; do
   [ "${KEEP_FOUNDATION_NETWORKING:-}" != 1 ] || build "$tag" "$id" SC-0070-urlsession-multihandle sc0070
   # SC-0078 (libswiftCore.a) only when the release rebuilds it.
   [ -z "${STDLIB_CHANGED_OBJECTS:-}" ] || build "$tag" "$id" SC-0078-null-superclass-race sc0078 debug
+  # SC-0080 (libswiftDispatch.a) only when the release rebuilds it.
+  [ -z "${DISPATCH_SWIFT_CHANGED_OBJECTS:-}" ] || build "$tag" "$id" SC-0080-dispatchdata-subscript-leak sc0080
 done
 ls -la "$OUT"
