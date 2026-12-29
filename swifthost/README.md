@@ -157,6 +157,25 @@ libc++abi has no exception runtime, while clang turns C++ exceptions on by defau
 throwing part of libc++ (`std::map::at`, `std::function`, ...), links only when compiled with `-fno-exceptions`. The
 threads SDK from `-7` passes `-fno-exceptions` for C++ in its toolset, so SwiftPM builds need no manifest flag there.
 
+## Changes in swifthost-6.4.4-3
+
+Two optimizer fixes on top of `swifthost-6.4.4-2`; nothing else changed. Both concern `-O` only.
+
+- The compiler stopped with "Found a leak due to a consuming post-dominance failure" when an optional (or another enum)
+  with a non-trivial payload is compared or used first and unwrapped afterwards, for example
+  `guard current != after, let current else { ... }`, and the function that makes it is inlined (SC-0076, backport of
+  swiftlang/swift#89872 and our own addition for noncopyable enums).
+- The same message when a caught error is cast back to its type after an early exit:
+  `do throws(any Error) { ... } catch { if stopped { return }; guard let failure = error as? Failure ... }`. In some
+  forms, for example with the cast inside an argument of type `Any`, the code compiled and leaked the error's payload each
+  time the early exit was taken (SC-0077, backport of upstream `ea991e72f57`, swiftlang/swift#94770).
+- Programs with the second form have to be compiled again to lose the leak. The compiler does not reject modules and
+  objects of `-2`; `swifthost_version()` ends with the release id.
+- The threads SDK and PackageDescription stay at their `6.4.4-1` releases, and the macro module is the same file. All were
+  rebuilt with a compiler that has both fixes and compared with the released files: the code behaves the same. In the
+  threads SDK, two functions have their blocks in another order, one closure has another number, and one function stored in
+  a module has an additional pair of borrow markers.
+
 ## Changes in swifthost-6.4.4-2
 
 Compiler fixes only. The API, the exports, clang, wasm-ld, the job recipes, the macro module and the SDKs to use with it
@@ -463,14 +482,14 @@ Built from public forks, on top of Swift 6.4.4 (`swifthost-6.4.2-*`: the same pa
 
 | Repository | Branch | Commit |
 |-|-|-|
-| [Hyp3rSon1X/swift](https://github.com/Hyp3rSon1X/swift) | `hyp3r/ios-host/6.4.4` | `a3f9544fc53a6a35a38c1288948bd65c4e4e04d2` |
+| [Hyp3rSon1X/swift](https://github.com/Hyp3rSon1X/swift) | `hyp3r/ios-host/6.4.4` | `68cb4391e40cc293082fe78c94036d95803e5b21` |
 | [Hyp3rSon1X/llvm-project](https://github.com/Hyp3rSon1X/llvm-project) | `hyp3r/ios-host/6.4.4` | `57f7f1db00e99ab3a20110382b7c8eeecfa84ddb` |
 | swiftlang/swift-cmark | tag `swift-6.4.4-RELEASE` | `08ddb528923cc1a6527e02b7a1aee9e516ca749a` |
 | swiftlang/swift-experimental-string-processing | tag `swift-6.4.4-RELEASE` | `1aff0639198e4dd7845c16d24f9700f77b975609` |
 | swiftlang/swift-syntax | tag `swift-6.4.4-RELEASE` | `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf` (same as 6.4.2) |
 
-The swift branch is `hyp3r/release/6.4.4` (`swift-6.4.4-RELEASE` plus the compiler fixes of the macOS toolchain
-`swift-6.4.4-hyp3r.5` in this repository, see `releases/macos/6.4.4-hyp3r.5.env`), plus these changes for running
+The swift branch is `hyp3r/release/6.4.4` (`swift-6.4.4-RELEASE` plus the compiler fixes of the Linux toolchain
+`swift-6.4.4-hyp3r.6` in this repository, see `releases/6.4.4-hyp3r.6.env`), plus these changes for running
 in-process (cherry-picked unchanged from `hyp3r/ios-host/6.4.2`):
 
 - `[Frontend]` `performFrontend` and `autolink_extract_main` overloads that take the diagnostic stream, so each call
@@ -617,10 +636,10 @@ A published `swifthost-*` release is never changed: its assets are never replace
 
 On an Apple silicon Mac with Xcode 27.3, CMake and Ninja; about 3 GB for the sources and 1 GB per slice. `VERSION`
 is the release id: the slices compile it into the library (`swifthost_version()`), and `package` names the release
-after its argument, so pass the same id to both (`VERSION` defaults to `swifthost-6.4.4-2`, whatever you package):
+after its argument, so pass the same id to both (`VERSION` defaults to `swifthost-6.4.4-3`, whatever you package):
 
 ```sh
-export VERSION=swifthost-6.4.4-2             # the release id you are building
+export VERSION=swifthost-6.4.4-3             # the release id you are building
 swifthost/scripts/build.sh sources           # clones the pinned commits into ./src
 swifthost/scripts/build.sh native            # host llvm-tblgen and clang-tblgen
 swifthost/scripts/build.sh slice iphoneos
@@ -632,7 +651,7 @@ swifthost/scripts/build.sh package "$VERSION"
 `swifthost/test/smoke.c` is the test the releases pass on macOS and in the simulator (see `test/run-smoke.sh`).
 `test/run-cancel-stages.sh` cancels a compile in SIL generation, the SIL optimizer, the SIL lowering passes, IR
 generation and LLVM optimization (`test/cancel-stages.c`), and `test/sourcekitd/run-cancel.sh` cancels sourcekitd
-requests. `test/run-compiler-fixes.sh` compiles and runs the samples of SC-0072 and SC-0073 and compares objects
-written to two paths (SC-0063); `swifthost-6.4.4-1` fails 12 of its 14 cases. The simulator runs create a temporary device each, or use the one a test session shares through
+requests. `test/run-compiler-fixes.sh` compiles and runs the samples of SC-0072, SC-0073, SC-0076 and SC-0077 and compares
+objects written to two paths (SC-0063); `swifthost-6.4.4-2` fails 3 of its 20 cases. The simulator runs create a temporary device each, or use the one a test session shares through
 `SWIFTHOST_SIM_UDID` (`test/sim-device.sh`, `sim_device_share`); stopping a test script stops its test process and
 deletes its device.

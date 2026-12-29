@@ -1,7 +1,9 @@
 #!/bin/bash
-# Compiles this repository's samples for SC-0072 (a closure silently runs another closure's body) and SC-0073 (a typed
-# error passed on as another type) through SwiftHostCompiler for WebAssembly and runs them in iwasm. Also compiles one
-# file to two output paths and compares the objects (SC-0063: the object contained a hash of the path).
+# Compiles this repository's samples for SC-0072 (a closure silently runs another closure's body), SC-0073 (a typed error
+# passed on as another type), SC-0076 (-O stops on an optional that is compared first and unwrapped afterwards) and SC-0077
+# (-O stops, or the program leaks, when a caught error is cast back after an early exit) through SwiftHostCompiler for
+# WebAssembly and runs them in iwasm. Also compiles one file to two output paths and compares the objects (SC-0063: the
+# object contained a hash of the path).
 #
 #   run-compiler-fixes.sh <swifthost_drv> <sdk-target-dir> <iwasm> <macro-module.wasm> <libmacro_host.dylib> [work-dir]
 #
@@ -9,8 +11,9 @@
 # <sdk-target-dir> .../wasm32-unknown-wasip1 or .../wasm32-unknown-wasip1-threads of a Swift 6.4.4 wasm SDK
 # <macro-module>   swift-builtin-macros-<version>-wasm32-wasip1.wasm (#expect); <libmacro_host.dylib>: macros/host
 #
-# 14 cases: six samples and the two paths, at -Onone and -O. Exit status 0 when all pass. swifthost-6.4.4-1 is the
-# control that must fail: macro, mismatch, twovars, valid, mapped and paths are affected, isolated passes there too.
+# 20 cases: nine samples and the two paths, at -Onone and -O. Exit status 0 when all pass. Controls that must fail:
+# swifthost-6.4.4-1 (macro, mismatch, twovars, valid, mapped and paths) and swifthost-6.4.4-2 (guard, crash and leak at -O).
+# isolated passes with both.
 # In macro and mismatch only the later closure is checked: a failed #expect outside a test prints nothing.
 set -uo pipefail
 DRV=$1 SDK=$(cd "$2" && pwd) IWASM=$3 MACROS=$4 HOST=$5
@@ -36,6 +39,8 @@ want() { case $1 in
   twovars) echo "VARS 1 2 one two|";;
   valid) echo "erased: from concrete|upcast: sub|composed: from tagged|marker: SendableConcreteError|";;
   mapped) echo "mapped x|agent n|object 8|";;
+  guard) echo "a the id of the first file, long enough for the heap 100644|b the id of the second file, long enough for the heap 100600|c an older id, also long enough for the heap 100755|";;
+  crash | leak) echo "closed by the other side, long enough for the heap live 0|early exit live 0|closed by the other side, long enough for the heap live 0|early exit live 0|";;
   isolated) echo "isolated caught x|isolated caught x|";; # Swift tasks run on the main thread here (cooperative executor)
   *) echo "no expectation for $1";;
 esac; }
@@ -50,7 +55,8 @@ step() { # <label> <entry point> <dir>: the arguments are in <dir>/<entry point>
 compile() { # <label> <dir under tests> <sample> <language mode> <opt> <dir>: writes <dir>/main.o
   local d=$6 opt=()
   rm -rf "$d"; mkdir -p "$d"
-  [[ $5 == -O ]] && opt=(-O -enable-default-cmo)
+  grep -q '^@main' "$TESTS/$2/$3.swift" && opt=(-parse-as-library)
+  [[ $5 == -O ]] && opt+=(-O -enable-default-cmo)
   printf '%s\n' swift-frontend -c "$TESTS/$2/$3.swift" -target "$TRIPLE" -disable-objc-interop -sdk "$SDK/WASI.sdk" \
     -resource-dir "$SW" -use-static-resource-dir -module-cache-path "$WORK/modcache" -no-color-diagnostics \
     -Xcc -fno-color-diagnostics -empty-abi-descriptor -no-auto-bridging-header-chaining -module-name main \
@@ -72,7 +78,7 @@ run() { # <dir under tests> <sample> <language mode> <opt>
       -o "$d/main.wasm"; } > "$d/ld.args"
   step "$label" ld "$d" || return 1
   "$IWASM" ${RUN[@]+"${RUN[@]}"} "$d/main.wasm" > "$d/run.txt" 2>&1; rc=$?
-  o=$(grep -aE '^(PICK|CONTAINS|VARS|erased|upcast|composed|marker|mapped|agent|object|isolated)' "$d/run.txt" | tr '\n' '|')
+  o=$(grep -aE '^(PICK|CONTAINS|VARS|erased|upcast|composed|marker|mapped|agent|object|isolated|a the id|b the id|c an older|closed by|early exit)' "$d/run.txt" | tr '\n' '|')
   if [[ $rc == 0 && $o == "$(want "$2")" ]]; then echo "$label: pass"; return 0; fi
   echo "$label: FAIL exit $rc, printed \"$o\" ($(tail -1 "$d/run.txt" | cut -c1-100))"; return 1
 }
@@ -90,8 +96,10 @@ bad=0
 for opt in -Onone -O; do
   for s in macro mismatch twovars; do run SC-0072-closure-discriminators $s 5 $opt || bad=$((bad + 1)); done
   for s in valid mapped isolated; do run SC-0073-typed-throws-conversion $s 6 $opt || bad=$((bad + 1)); done
+  run SC-0076-switch-payload-over-consume guard 6 $opt || bad=$((bad + 1))
+  for s in crash leak; do run SC-0077-error-box-cast-leak $s 6 $opt || bad=$((bad + 1)); done
   paths $opt || bad=$((bad + 1))
 done
 grep -h '^swifthost_version=' "$WORK/macro-Onone/drv.log" | sort -u
-echo "SUMMARY $TRIPLE failures=$bad/14"
+echo "SUMMARY $TRIPLE failures=$bad/20"
 [[ $bad == 0 ]]
