@@ -54,6 +54,25 @@ if [ "${KEEP_FOUNDATION_NETWORKING:-}" = 1 ] || [ -x "$D/sc0070-patched" ]; then
     [ "$off70" -gt 0 ] || { echo "sc0070: the official SDK did not crash, the test proves nothing"; pat70=$((pat70+1)); }
   fi
 fi
+# SC-0083: with the official SDK some of the 20000 sources must never fire (in one of three runs at least), with the patched one all must.
+off83="n/a"; pat83="n/a"
+if [ "${TEST_SC0083:-}" = 1 ]; then
+  off83=0; pat83=0
+  if [ ! -x "$D/sc0083-patched" ] || [ ! -x "$D/sc0083-official" ]; then echo "sc0083 binaries missing"; pat83=1
+  elif ! { command -v python3 >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 >/dev/null; }; } || ! "$(dirname "$0")/../SC-0083-urlsession-resolver-pipe/start-server.sh"; then echo "sc0083: no test server"; pat83=1
+  else
+    for i in 1 2 3; do
+      timeout 300 "$D/sc0083-official" sources http://sc0083.test:8083/ 20000 > /tmp/out.txt 2>&1; rc=$?
+      echo "sc0083 official run $i: exit $rc $(tail -1 /tmp/out.txt | cut -c1-160)"
+      if grep -q ' [1-9][0-9]* of 20000 sources never fired' /tmp/out.txt; then off83=1; break; fi
+    done
+    [ "$off83" = 1 ] || { echo "sc0083: the official SDK lost no source, the test proves nothing"; pat83=1; }
+    for a in "sources 20000" "sources 20000" "descriptors 600"; do set -- $a
+      timeout 300 "$D/sc0083-patched" $1 http://sc0083.test:8083/ $2 > /tmp/out.txt 2>&1; rc=$?
+      echo "sc0083 patched $1: exit $rc $(tail -1 /tmp/out.txt | cut -c1-240)"; [ "$rc" = 0 ] || { head -5 /tmp/out.txt; pat83=$((pat83+1)); }
+    done
+  fi
+fi
 # SC-0078: the official SDK's program must crash at least once (a race, about 1 to 3 of 100 runs), the patched one never.
 off78="n/a"; pat78="n/a"
 if [ -n "${STDLIB_CHANGED_OBJECTS:-}" ] || [ -x "$D/sc0078-patched" ]; then
@@ -76,5 +95,5 @@ if [ -n "${DISPATCH_SWIFT_CHANGED_OBJECTS:-}" ] || [ -x "$D/sc0080-patched" ]; t
     else [ "$rc" = 0 ] && [ "$leaks" = 0 ] || { cat /tmp/out.txt; pat80=1; }; fi
   done
 fi
-echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3 sc0057_patched_failures=$pat57 sc0070_official_crashes=$off70 sc0070_patched_failures=$pat70 sc0078_official_crashes=$off78 sc0078_patched_failures=$pat78 sc0080_official_leaks=$off80 sc0080_patched_failures=$pat80"
-[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ] && [ "$pat57" != 1 ] && { [ "$pat70" = 0 ] || [ "$pat70" = n/a ]; } && { [ "$pat78" = 0 ] || [ "$pat78" = n/a ]; } && { [ "$pat80" = 0 ] || [ "$pat80" = n/a ]; }
+echo "SUMMARY $(uname -m) sc0001_official_crashes=$off_crash sc0001_patched_failures=$pat_fail/5 sc0002_official_failures=$off2/3 sc0002_patched_failures=$pat2/3 sc0057_patched_failures=$pat57 sc0070_official_crashes=$off70 sc0070_patched_failures=$pat70 sc0083_official_loses_sources=$off83 sc0083_patched_failures=$pat83 sc0078_official_crashes=$off78 sc0078_patched_failures=$pat78 sc0080_official_leaks=$off80 sc0080_patched_failures=$pat80"
+[ "$pat_fail" = 0 ] && [ "$pat2" = 0 ] && [ "$pat57" != 1 ] && { [ "$pat70" = 0 ] || [ "$pat70" = n/a ]; } && { [ "$pat83" = 0 ] || [ "$pat83" = n/a ]; } && { [ "$pat78" = 0 ] || [ "$pat78" = n/a ]; } && { [ "$pat80" = 0 ] || [ "$pat80" = n/a ]; }

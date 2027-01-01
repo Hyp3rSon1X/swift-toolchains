@@ -177,6 +177,9 @@ jobs:
       - name: Test FoundationNetworking (SC-0070 URLSession release after HTTPS, stock vs patched, libcurl 8.14.1 and the image's)
         if: env.FOUNDATION_REF != '' && env.KEEP_FOUNDATION_NETWORKING == '1'
         run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0070-urlsession-multihandle/run.sh /w/out | tee test-foundation-sc0070.log
+      - name: Test FoundationNetworking (SC-0083 libcurl's resolver pipe and other dispatch sources, stock vs patched, shared and static)
+        if: env.KEEP_FOUNDATION_NETWORKING == '1' && contains(env.FIXES, 'SC-0083')
+        run: docker run --rm -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/SC-0083-urlsession-resolver-pipe/run.sh /w/out | tee test-foundation-sc0083.log
       - name: Summary
         if: always()
         run: |
@@ -332,9 +335,9 @@ jobs:
           name: static-sdk-official
           path: official
       - name: Build the reproducers statically against the official and the patched SDK
-        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -e DISPATCH_SWIFT_CHANGED_OBJECTS -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/static-sdk/build-repros.sh /w/official/official.tar.gz /w/dist/swift-${RELEASE_ID}_static-linux-${STATIC_SDK_VERSION}.artifactbundle.tar.gz ${{ matrix.arch }} /w/repro-bin
+        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -e DISPATCH_SWIFT_CHANGED_OBJECTS -e TEST_SC0083="${{ contains(env.FIXES, 'SC-0083') && '1' || '' }}" -v "$PWD:/w" -w /w "$BASE_IMAGE" bash tests/static-sdk/build-repros.sh /w/official/official.tar.gz /w/dist/swift-${RELEASE_ID}_static-linux-${STATIC_SDK_VERSION}.artifactbundle.tar.gz ${{ matrix.arch }} /w/repro-bin
       - name: Run them in a plain container (no Swift installed)
-        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -e DISPATCH_SWIFT_CHANGED_OBJECTS -v "$PWD/repro-bin:/b:ro" -v "$PWD/tests:/tests:ro" ubuntu:24.04 bash /tests/static-sdk/run-repros.sh /b 8 | tee test-static-sdk.log
+        run: docker run --rm -e KEEP_FOUNDATION_ESSENTIALS="${SWIFT_FOUNDATION_REF:+1}" -e KEEP_FOUNDATION_NETWORKING -e STDLIB_CHANGED_OBJECTS -e DISPATCH_SWIFT_CHANGED_OBJECTS -e TEST_SC0083="${{ contains(env.FIXES, 'SC-0083') && '1' || '' }}" -v "$PWD/repro-bin:/b:ro" -v "$PWD/tests:/tests:ro" ubuntu:24.04 bash /tests/static-sdk/run-repros.sh /b 8 | tee test-static-sdk.log
       - name: Summary
         if: always()
         run: |

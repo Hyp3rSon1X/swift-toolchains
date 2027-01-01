@@ -40,6 +40,8 @@ for tag in official patched; do
   [ "${KEEP_FOUNDATION_ESSENTIALS:-}" != 1 ] || build "$tag" "$id" SC-0057-foundation-zero-size-read sc0057
   # SC-0070 (libFoundationNetworking.a) only when the release rebuilds it (KEEP_FOUNDATION_NETWORKING=1).
   [ "${KEEP_FOUNDATION_NETWORKING:-}" != 1 ] || build "$tag" "$id" SC-0070-urlsession-multihandle sc0070
+  # SC-0083 (libFoundationNetworking.a) only for releases that list it in FIXES.
+  [ "${TEST_SC0083:-}" != 1 ] || build "$tag" "$id" SC-0083-urlsession-resolver-pipe sc0083
   # SC-0078 (libswiftCore.a) only when the release rebuilds it.
   [ -z "${STDLIB_CHANGED_OBJECTS:-}" ] || build "$tag" "$id" SC-0078-null-superclass-race sc0078 debug
   # SC-0080 (libswiftDispatch.a) only when the release rebuilds it.

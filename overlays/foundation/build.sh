@@ -14,7 +14,8 @@
 # tree, under the same checks (symbols, SONAME, NEEDED equal to the image's). Unset: behaviour is unchanged.
 # KEEP_FOUNDATION_NETWORKING=1 (set in the manifest: the corelibs-foundation fork patches Sources/FoundationNetworking, SC-0070)
 # additionally keeps libFoundationNetworking.so / libFoundationNetworking.a. Same checks, except that symbols naming the internal
-# class URLSession._MultiHandle may differ (the fix splits it in two); every other symbol must equal the image's.
+# class URLSession._MultiHandle (SC-0070 splits it in two) or the private class _SocketSources (SC-0083; in the .a only, where two
+# of its methods are no longer inlined) may differ; every other symbol must equal the image's.
 set -euo pipefail
 SRC="$1"; DEPS="$2"; OUT="$3"
 export DEBIAN_FRONTEND=noninteractive
@@ -122,17 +123,18 @@ if [ "$keep_fe" = 1 ]; then
   if ! diff <(needed "$fe_stock_so") <(needed "$fe_so"); then echo "::error::libFoundationEssentials NEEDED set differs"; fail=1; fi
 fi
 if [ "$keep_fn" = 1 ]; then
+  fn_internal='_MultiHandle|14_SocketSources'
   for k in shared static; do
     s="$OUT/checks/foundationnetworking-$k-stock.txt"; b="$OUT/checks/foundationnetworking-$k-built.txt"
     [ -s "$s" ] && [ -s "$b" ] || { echo "::error::libFoundationNetworking $k: empty symbol list"; fail=1; }
-    if ! diff -u <(grep -v _MultiHandle "$s") <(grep -v _MultiHandle "$b"); then echo "::error::libFoundationNetworking $k symbol set differs outside URLSession._MultiHandle"; fail=1; fi
-    echo "libFoundationNetworking $k: $(LC_ALL=C comm -23 "$s" "$b" | wc -l) _MultiHandle symbols gone, $(LC_ALL=C comm -13 "$s" "$b" | wc -l) new, all others identical to stock" | tee "$OUT/checks/foundationnetworking-$k-diff.txt"
+    if ! diff -u <(grep -vE "$fn_internal" "$s") <(grep -vE "$fn_internal" "$b"); then echo "::error::libFoundationNetworking $k symbol set differs outside URLSession._MultiHandle and _SocketSources"; fail=1; fi
+    echo "libFoundationNetworking $k: $(LC_ALL=C comm -23 "$s" "$b" | wc -l) _MultiHandle and _SocketSources symbols gone, $(LC_ALL=C comm -13 "$s" "$b" | wc -l) new, all others identical to stock" | tee "$OUT/checks/foundationnetworking-$k-diff.txt"
   done
-  # No other library of the image may refer to the class whose symbols changed.
+  # No other library of the image may refer to the classes whose symbols changed.
   for f in /usr/lib/swift_static/linux/*.a /usr/lib/swift/linux/*.so "$a" "$so"; do
     case "$f" in */libFoundationNetworking.*) continue ;; esac
     nm -u "$f" > /tmp/nm-u.txt 2>/dev/null || { echo "::error::nm -u failed on $f"; fail=1; }
-    if grep _MultiHandle /tmp/nm-u.txt; then echo "::error::$f refers to URLSession._MultiHandle"; fail=1; fi
+    if grep -E "$fn_internal" /tmp/nm-u.txt; then echo "::error::$f refers to URLSession._MultiHandle or _SocketSources"; fail=1; fi
   done
   if [ "$(soname "$fn_stock_so")" != "$(soname "$fn_so")" ]; then echo "::error::libFoundationNetworking SONAME differs"; fail=1; fi
   if ! diff <(needed "$fn_stock_so") <(needed "$fn_so"); then echo "::error::libFoundationNetworking NEEDED set differs"; fail=1; fi
